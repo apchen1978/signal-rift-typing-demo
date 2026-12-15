@@ -115,6 +115,6 @@ export function topWeakSpots(attempts: TypingAttempt[]) {
     const mistakes = attempt.mistakes || EMPTY_REVIEW();
     for (const key of ['letters', 'words', 'pairs'] as const) for (const [value, count] of Object.entries(mistakes[key] || {})) review[key][value] = (review[key][value] || 0) + count;
   }
-  const top = (group: Record<string, number>, kind: 'letter' | 'pair' | 'word') => Object.entries(group).filter(([value]) => !isNoiseWeakSpot(kind, value)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([value]) => value);
+  const top = (group: Record<string, number>, kind: 'letter' | 'pair' | 'word') => Object.entries(group).filter(([value, count]) => !isNoiseWeakSpot(kind, value) && !(kind === 'letter' && count < 3)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([value]) => value);
   return { letters: top(review.letters, 'letter'), words: top(review.words, 'word'), pairs: top(review.pairs, 'pair') };
 }

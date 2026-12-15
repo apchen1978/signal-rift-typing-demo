@@ -84,6 +84,9 @@ export class TypingChallenge {
   private combo = 0;
   private maxCombo = 0;
   private startedAt = 0;
+  private paused = false;
+  private pausedAt = 0;
+  private pausedDurationMs = 0;
   private finished = false;
   private mistakes = new Set<number>();
   private mistakeReview: MistakeReview = emptyReview();
@@ -118,6 +121,9 @@ export class TypingChallenge {
   }
 
   destroy() {
+    window.removeEventListener('pointerdown', warmAudio);
+    window.removeEventListener('keydown', warmAudio);
+    window.clearTimeout(this.imeHintTimer);
     this.stopSpeech();
     this.clearTimer();
     this.resizeObserver.disconnect();
@@ -140,7 +146,7 @@ export class TypingChallenge {
     const freshChoices = choices.filter(item => item.id !== this.passage?.id);
     this.passage = options.passage || (this.daily ? dailyPassage(todayKey()) : freshChoices[Math.floor(Math.random() * freshChoices.length)] || choices[0]);
     this.difficulty = this.passage.difficulty;
-    this.index = 0; this.errors = 0; this.combo = 0; this.maxCombo = 0; this.startedAt = 0; this.finished = false;
+    this.index = 0; this.errors = 0; this.combo = 0; this.maxCombo = 0; this.startedAt = 0; this.paused = false; this.pausedAt = 0; this.pausedDurationMs = 0; this.finished = false;
     this.mistakes.clear(); this.mistakeReview = emptyReview(); this.composing = false; this.lastTypedKey = ''; this.render();
   }
 
@@ -163,7 +169,7 @@ export class TypingChallenge {
       <p class="typing-tip">Use Backspace to delete and type a character again. Learning notes appear after you finish.</p>
       <p id="typing-ime-hint" class="typing-ime-hint" hidden></p>
       <div id="typing-result" class="typing-result" aria-live="polite" hidden></div>
-      <div class="typing-footer"><span>LAST ${averages.count || 0} · ${averages.wpm} WPM / ${averages.accuracy}% ACCURACY</span><button class="primary typing-restart" data-action="typing-restart">NEXT CHALLENGE</button></div>
+      <div class="typing-footer"><span>LAST ${averages.count || 0} · ${averages.wpm} WPM / ${averages.accuracy}% ACCURACY</span><div class="typing-footer-actions"><button class="secondary typing-pause" data-action="pause-round" aria-pressed="false" hidden>PAUSE</button><button class="primary typing-restart" data-action="typing-restart">NEXT CHALLENGE</button></div></div>
     </section>`;
     const passage = this.root.querySelector<HTMLElement>('#typing-passage')!;
     let position = 0;
@@ -180,6 +186,7 @@ export class TypingChallenge {
     this.input.addEventListener('compositionend', this.onCompositionEnd);
     this.input.onkeydown = event => {
       if (this.composing || event.isComposing || event.keyCode === 229) return;
+      if (this.paused) { event.preventDefault(); return; }
       if (this.finished && (event.key === ' ' || event.key === 'Enter')) {
         if (event.repeat) return;
         event.preventDefault(); this.root.querySelector<HTMLElement>('[data-action="typing-restart"]')?.click(); return;
@@ -189,9 +196,11 @@ export class TypingChallenge {
     };
     this.input.oninput = event => {
       if (this.composing || (event as InputEvent).isComposing) return;
+      if (this.paused) { (event.target as HTMLInputElement).value = ''; return; }
       this.handleInput();
     };
     this.root.querySelector<HTMLElement>('[data-action="typing-restart"]')!.onclick = () => this.startNewRound({ difficulty: this.difficulty });
+    this.root.querySelector<HTMLElement>('[data-action="pause-round"]')!.onclick = () => (this.paused ? this.resumeRound() : this.pauseRound());
     this.root.querySelector<HTMLElement>('[data-action="daily"]')!.onclick = () => this.startNewRound({ daily: !this.daily, difficulty: this.daily ? this.difficulty : 'normal', timeLimitSeconds: null });
     this.root.querySelector<HTMLElement>('[data-action="sound"]')!.onclick = () => {
       this.soundOn = !this.soundOn; saveSoundSetting(this.soundOn);
@@ -238,8 +247,8 @@ export class TypingChallenge {
   }
 
   private handleCharacter(character: string) {
-    if (this.finished) return;
-    if (!this.startedAt) { this.startedAt = performance.now(); this.startTimer(); }
+    if (this.finished || this.paused) return;
+    if (!this.startedAt) { this.startedAt = performance.now(); this.startTimer(); this.updatePauseButton(); }
     if (this.index >= this.passage.text.length) return;
     const ok = matchesTypingCharacter(this.passage.text[this.index], character, this.index);
     if (ok) { this.combo += 1; this.maxCombo = Math.max(this.maxCombo, this.combo); }
@@ -254,15 +263,15 @@ export class TypingChallenge {
   }
 
   private updateView() {
-    const timeExpired = this.timeLimitSeconds !== null && this.startedAt > 0 && performance.now() - this.startedAt >= this.timeLimitSeconds * 1000;
+    const timeExpired = this.timeLimitSeconds !== null && this.startedAt > 0 && this.elapsedMs() >= this.timeLimitSeconds * 1000;
     const justCompleted = (this.index >= this.passage.text.length || timeExpired) && !this.finished;
     if (justCompleted) this.finished = true;
-    if (justCompleted) this.clearTimer();
+    if (justCompleted) { this.clearTimer(); this.updatePauseButton(); }
     for (const position of new Set([this.renderedIndex - 1, this.renderedIndex, this.index - 1, this.index])) this.renderCharacter(position);
     this.renderedIndex = this.index;
     this.scheduleCursorUpdate(); this.root.querySelector('#typing-errors')!.textContent = String(this.errors); this.root.querySelector('#typing-combo')!.textContent = String(this.combo); this.root.querySelector('#typing-status')!.textContent = this.finished ? 'COMPLETE' : this.startedAt ? `RUNNING · ${this.timeLimitSeconds ? 'TIME TRIAL' : this.passage.topic.toUpperCase()}` : `READY · ${this.timeLimitSeconds ? 'TIME TRIAL' : this.passage.topic.toUpperCase()}`;
     const percent = Math.round((this.index / Math.max(this.passage.text.length, 1)) * 100); const energy = this.root.querySelector<HTMLElement>('#typing-energy-fill'); const track = this.root.querySelector<HTMLElement>('.typing-energy'); if (energy) energy.style.transform = `scaleX(${percent / 100})`; if (track) track.setAttribute('aria-valuenow', String(percent));
-    const elapsedMs = this.startedAt ? performance.now() - this.startedAt : 0;
+    const elapsedMs = this.elapsedMs();
     const liveWpm = this.startedAt && elapsedMs > 0 ? Math.round((this.index / 5) / Math.max(elapsedMs / 60000, 1 / 60000)) : 0;
     const liveAcc = this.index === 0 ? 100 : Math.max(0, Math.round(((this.index - this.errors) / this.index) * 100));
     const liveWpmEl = this.root.querySelector<HTMLElement>('#typing-live-wpm'); if (liveWpmEl) liveWpmEl.textContent = String(liveWpm);
@@ -300,11 +309,41 @@ export class TypingChallenge {
     this.cursorFrame = requestAnimationFrame(() => { this.cursorFrame = 0; this.updateCursor(); });
   }
 
+  private elapsedMs() {
+    return this.startedAt ? Math.max(0, (this.paused ? this.pausedAt : performance.now()) - this.startedAt - this.pausedDurationMs) : 0;
+  }
+
+  private updatePauseButton() {
+    const button = this.root.querySelector<HTMLButtonElement>('[data-action="pause-round"]');
+    if (!button) return;
+    button.hidden = !this.startedAt || this.finished;
+    button.textContent = this.paused ? 'RESUME' : 'PAUSE';
+    button.setAttribute('aria-pressed', String(this.paused));
+  }
+
+  private pauseRound() {
+    if (!this.startedAt || this.finished || this.paused) return;
+    this.paused = true; this.pausedAt = performance.now(); this.clearTimer();
+    if (this.input) { this.input.readOnly = true; this.input.blur(); }
+    this.root.querySelector('.typing-stage')?.classList.add('round-paused');
+    const status = this.root.querySelector<HTMLElement>('#typing-status'); if (status) status.textContent = 'PAUSED · PRESS RESUME TO CONTINUE';
+    this.updatePauseButton();
+  }
+
+  private resumeRound() {
+    if (!this.paused) return;
+    this.pausedDurationMs += performance.now() - this.pausedAt; this.pausedAt = 0; this.paused = false;
+    if (this.input) this.input.readOnly = false;
+    this.root.querySelector('.typing-stage')?.classList.remove('round-paused');
+    this.startTimer(); this.updatePauseButton(); this.updateView();
+    this.input?.focus({ preventScroll: true });
+  }
+
   private startTimer() {
     if (this.timeLimitSeconds === null || this.timerId) return;
     this.timerId = window.setInterval(() => {
       this.updateTimerView();
-      if (this.startedAt && performance.now() - this.startedAt >= this.timeLimitSeconds! * 1000) {
+      if (this.startedAt && this.elapsedMs() >= this.timeLimitSeconds! * 1000) {
         this.clearTimer();
         this.updateView();
       }
@@ -319,7 +358,7 @@ export class TypingChallenge {
   private updateTimerView() {
     const timer = this.root.querySelector<HTMLElement>('#typing-time');
     if (!timer || this.timeLimitSeconds === null) return;
-    const remaining = Math.max(0, this.timeLimitSeconds - (this.startedAt ? (performance.now() - this.startedAt) / 1000 : 0));
+    const remaining = Math.max(0, this.timeLimitSeconds - this.elapsedMs() / 1000);
     timer.textContent = `${remaining.toFixed(1)}S`;
   }
 
@@ -338,7 +377,7 @@ export class TypingChallenge {
   private stopSpeech() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
 
   private showResult() {
-    const durationMs = this.timeLimitSeconds ? Math.min(performance.now() - this.startedAt, this.timeLimitSeconds * 1000) : performance.now() - this.startedAt; const scoredCharacters = this.timeLimitSeconds ? this.index : this.passage.text.length; const score = calculateTypingScore(scoredCharacters, this.errors, durationMs); const stars = calculateStarRating(score.accuracy); const missionComplete = this.timeLimitSeconds ? this.index > 0 : this.daily ? score.accuracy >= 95 && this.maxCombo >= this.missionCombo() : this.maxCombo >= this.missionCombo();
+    const durationMs = this.timeLimitSeconds ? Math.min(this.elapsedMs(), this.timeLimitSeconds * 1000) : this.elapsedMs(); const scoredCharacters = this.timeLimitSeconds ? this.index : this.passage.text.length; const score = calculateTypingScore(scoredCharacters, this.errors, durationMs); const stars = calculateStarRating(score.accuracy); const missionComplete = this.timeLimitSeconds ? this.index > 0 : this.daily ? score.accuracy >= 95 && this.maxCombo >= this.missionCombo() : this.maxCombo >= this.missionCombo();
     const attempt = { date: todayKey(), passageId: this.passage.id, difficulty: this.difficulty, wpm: score.wpm, accuracy: score.accuracy, maxCombo: this.maxCombo, durationMs: Math.round(durationMs), mistakes: this.mistakeReview, daily: this.daily };
     const wasBest = score.wpm > this.progress.bestWpm; this.progress = addAttempt(this.progress, attempt); saveTypingProgress(this.progress);
     const weak = topWeakSpots(this.progress.attempts); const advice = adaptiveAdvice(this.progress.attempts, this.difficulty); const result = this.root.querySelector<HTMLElement>('#typing-result')!;
@@ -381,7 +420,7 @@ export class TypingChallenge {
     const list = document.createElement('div'); list.className = 'typing-vocabulary';
     for (const item of vocabulary) {
       const article = document.createElement('article');
-      const term = document.createElement('b'); term.className = 'typing-word-sound'; term.title = 'Click to listen'; term.onclick = () => this.speak(item.term, 0.85);
+      const term = document.createElement('b'); term.className = 'typing-word-sound'; term.title = 'Click to listen'; term.tabIndex = 0; term.setAttribute('role', 'button'); term.setAttribute('aria-label', `Listen to ${item.term}`); term.onclick = () => this.speak(item.term, 0.85); term.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.speak(item.term, 0.85); } };
       const definition = document.createElement('p'); const translation = document.createElement('span'); const example = document.createElement('small');
       term.textContent = item.term; definition.textContent = item.definition; translation.textContent = item.translation; example.textContent = item.example;
       article.append(term, definition, translation, example); list.append(article);
