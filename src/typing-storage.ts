@@ -91,12 +91,30 @@ export function adaptiveAdvice(attempts: TypingAttempt[], difficulty: TypingDiff
   return 'Your rhythm is settling in. Aim for smooth accuracy, then let speed follow.';
 }
 
+// Function words and single-letter words are not useful practice targets.
+const WEAK_SPOT_STOPWORDS = new Set(['a', 'i', 'an', 'the', 'of', 'to', 'in', 'on', 'at', 'by', 'for', 'and', 'or', 'but', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'as', 'with', 'from', 'you', 'he', 'she', 'we', 'they', 'me', 'my', 'your', 'our', 'his', 'her', 'their', 'not', 'no', 'do', 'does', 'did', 'have', 'has', 'had', 'will', 'would', 'can', 'could', 'should', 'may', 'might', 'so', 'if', 'than', 'then', 'there', 'here']);
+
+/** True when a mistake entry is noise rather than a real weak spot. Letter pairs are never filtered. */
+export function isNoiseWeakSpot(kind: 'letter' | 'pair' | 'word', value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (!v) return true;
+  if (kind === 'pair') return false;
+  if (kind === 'word' && v.length < 2) return true;
+  return WEAK_SPOT_STOPWORDS.has(v);
+}
+
+/** Case-insensitive de-duplication that keeps first-seen order. */
+export function dedupeWeakSpots(values: string[]): string[] {
+  const seen = new Set<string>();
+  return values.filter(value => { const key = value.trim().toLowerCase(); if (!key || seen.has(key)) return false; seen.add(key); return true; });
+}
+
 export function topWeakSpots(attempts: TypingAttempt[]) {
   const review = EMPTY_REVIEW();
   for (const attempt of attempts.slice(-20)) {
     const mistakes = attempt.mistakes || EMPTY_REVIEW();
     for (const key of ['letters', 'words', 'pairs'] as const) for (const [value, count] of Object.entries(mistakes[key] || {})) review[key][value] = (review[key][value] || 0) + count;
   }
-  const top = (group: Record<string, number>) => Object.entries(group).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([value]) => value);
-  return { letters: top(review.letters), words: top(review.words), pairs: top(review.pairs) };
+  const top = (group: Record<string, number>, kind: 'letter' | 'pair' | 'word') => Object.entries(group).filter(([value]) => !isNoiseWeakSpot(kind, value)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([value]) => value);
+  return { letters: top(review.letters, 'letter'), words: top(review.words, 'word'), pairs: top(review.pairs, 'pair') };
 }

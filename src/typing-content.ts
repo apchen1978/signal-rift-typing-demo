@@ -155,7 +155,7 @@ const LEGACY_PASSAGE_TEXTS = [
 export const LEGACY_TYPING_PASSAGES: TypingPassage[] = LEGACY_PASSAGE_TEXTS.map((text, index) => ({
   id: `legacy-${String(index + 1).padStart(2, '0')}`,
   difficulty: 'normal',
-  topic: 'practice archive',
+  topic: 'everyday english',
   text,
 }));
 

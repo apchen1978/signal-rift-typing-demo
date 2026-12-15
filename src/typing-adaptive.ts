@@ -9,7 +9,7 @@
 //   - Local-first: reads the in-browser TypingProgress only.
 //   - Removable: this module is self-contained; delete it (and the single import
 //     in typing.ts) to remove the feature entirely. Typing core is untouched.
-import type { MistakeReview, TypingAttempt } from './typing-storage';
+import { isNoiseWeakSpot, type MistakeReview, type TypingAttempt } from './typing-storage';
 
 export interface AdaptiveTarget {
   kind: 'letter' | 'pair' | 'word';
@@ -66,6 +66,7 @@ export function analyzeAdaptive(attempts: TypingAttempt[], current?: MistakeRevi
   });
 
   const targets: AdaptiveTarget[] = [...bucket.values()]
+    .filter((t) => !isNoiseWeakSpot(t.kind, t.value))
     .map((t) => ({ kind: t.kind, value: t.value, count: t.count, score: Math.round(t.weighted * 10) / 10 }))
     .sort((a, b) => b.score - a.score || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0))
     .slice(0, 6);
