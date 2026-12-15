@@ -1,5 +1,5 @@
 import { DIFFICULTY_LABELS, dailyPassage, passagesForDifficulty, TIMED_TYPING_PASSAGE, type TypingDifficulty, type TypingPassage } from './typing-content';
-import { adaptiveAdvice, addAttempt, emptyReview, loadSoundSetting, loadTypingProgress, recentAverages, saveSoundSetting, saveTypingProgress, topWeakSpots, type MistakeReview, type TypingProgress } from './typing-storage';
+import { adaptiveAdvice, addAttempt, emptyReview, loadSoundSetting, loadTypingProgress, recentAverages, saveSoundSetting, saveTypingProgress, topWeakSpots, dedupeWeakSpots, type MistakeReview, type TypingProgress } from './typing-storage';
 import { analyzeAdaptive } from './typing-adaptive';
 
 export interface TypingScore { wpm: number; accuracy: number; }
@@ -204,7 +204,7 @@ export class TypingChallenge {
       this.startNewRound({ timeLimitSeconds: Number(button.dataset.timeLimit) as TimeLimitSeconds, passage: TIMED_TYPING_PASSAGE });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
-    this.resizeObserver.observe(this.root.querySelector('.typing-passage-wrap')!); this.input.focus(); this.scheduleCursorUpdate();
+    this.resizeObserver.observe(this.root.querySelector('.typing-passage-wrap')!); this.input.focus({ preventScroll: true }); this.scheduleCursorUpdate();
   }
 
   private handleKeyDown(event: KeyboardEvent) {
@@ -348,7 +348,7 @@ export class TypingChallenge {
     stats.className = 'typing-result-stats'; stats.append(this.createResultStat(`${score.accuracy}%`, 'ACCURACY'), this.createResultStat(String(this.maxCombo), 'MAX COMBO'), this.createResultStat(`${Math.max(1, Math.round(durationMs / 1000))}S`, 'TIME'), this.createResultStat(`${this.progress.bestWpm} WPM`, wasBest ? 'NEW BEST' : 'PERSONAL BEST'));
     if (this.timeLimitSeconds) { const characters = this.createResultStat(String(this.index), 'CHARACTERS'); stats.insertBefore(characters, stats.firstChild); }
     mission.className = `typing-mission-result ${missionComplete ? 'complete' : ''}`; mission.textContent = this.timeLimitSeconds ? `TIME TRIAL COMPLETE · ${this.index} CHARACTERS` : missionComplete ? 'MISSION COMPLETE · CLEAN CONTROL' : this.daily ? 'DAILY MISSION RETRY · ACCURACY COMES FIRST' : `MISSION RETRY · REACH ${this.missionCombo()} COMBO`;
-    shortcut.className = 'typing-shortcut-hint'; shortcut.textContent = 'SPACE / ENTER → NEXT'; summary.append(headline, rank, shortcut); result.replaceChildren(summary, stats, mission, this.makeLearningPanel(), this.makeReviewPanel(weak, advice), this.makeAdaptivePanel()); result.hidden = false; this.root.querySelector('.typing-stage')?.classList.add('round-complete'); this.root.querySelector('#typing-best')!.textContent = `${this.progress.bestWpm} WPM`;
+    shortcut.className = 'typing-shortcut-hint'; shortcut.textContent = 'SPACE / ENTER → NEXT'; summary.append(headline, rank, shortcut); result.replaceChildren(summary, stats, mission, this.makeLearningPanel(), this.makeReviewPanel(weak, advice), this.makeAdaptivePanel()); result.hidden = false; this.root.querySelector('.typing-stage')?.classList.add('round-complete'); const bestMetric = this.timeLimitSeconds ? null : this.root.querySelector<HTMLElement>('#typing-time'); if (bestMetric) bestMetric.textContent = `${this.progress.bestWpm} WPM`;
     const averages = recentAverages(this.progress.attempts);
     const history = this.root.querySelector<HTMLElement>('.typing-footer > span');
     if (history) history.textContent = `LAST ${averages.count} · ${averages.wpm} WPM / ${averages.accuracy}% ACCURACY`;
@@ -377,7 +377,7 @@ export class TypingChallenge {
     header.append(title, listen); panel.append(header);
     panel.append(this.makeFunFact());
     const vocabulary = this.passage.vocabulary || [];
-    if (!vocabulary.length) { const copy = document.createElement('p'); copy.textContent = 'Practice complete. This archive passage will receive learning notes in a future enrichment pass.'; panel.append(copy); return panel; }
+    if (!vocabulary.length) { const copy = document.createElement('p'); copy.className = 'typing-no-notes'; copy.textContent = 'This passage has no vocabulary notes. Start another challenge to meet new words.'; panel.append(copy); return panel; }
     const list = document.createElement('div'); list.className = 'typing-vocabulary';
     for (const item of vocabulary) {
       const article = document.createElement('article');
@@ -390,7 +390,7 @@ export class TypingChallenge {
   }
 
   private makeReviewPanel(weak: ReturnType<typeof topWeakSpots>, advice: string) {
-    const panel = document.createElement('section'); panel.className = 'typing-review'; const title = document.createElement('h3'); title.textContent = 'PRACTICE YOUR WEAK SPOTS'; const copy = document.createElement('p'); const targets = [...weak.words, ...weak.pairs, ...weak.letters].slice(0, 4); copy.textContent = targets.length ? `Try these next: ${targets.join(' · ')}` : 'Clean round. Keep the same careful rhythm next time.'; const adviceCopy = document.createElement('small'); adviceCopy.textContent = advice; panel.append(title, copy, adviceCopy);
+    const panel = document.createElement('section'); panel.className = 'typing-review'; const title = document.createElement('h3'); title.textContent = 'PRACTICE YOUR WEAK SPOTS'; const copy = document.createElement('p'); const targets = dedupeWeakSpots([...weak.words, ...weak.pairs, ...weak.letters]).slice(0, 4); copy.textContent = targets.length ? `Try these next: ${targets.join(' · ')}` : 'Clean round. Keep the same careful rhythm next time.'; const adviceCopy = document.createElement('small'); adviceCopy.textContent = advice; panel.append(title, copy, adviceCopy);
     if (targets.length) { const button = document.createElement('button'); button.className = 'secondary typing-weak-practice'; button.textContent = 'PRACTICE THESE'; button.onclick = () => this.startWeakPractice(targets); panel.append(button); }
     return panel;
   }
@@ -402,15 +402,15 @@ export class TypingChallenge {
     const panel = document.createElement('section'); panel.className = 'typing-adaptive';
     const head = document.createElement('div'); head.className = 'typing-adaptive-head';
     const title = document.createElement('h3'); title.textContent = 'ADAPTIVE COACH';
-    const badge = document.createElement('span'); badge.className = 'typing-adaptive-badge'; badge.textContent = 'SHADOW · 只建議，不改關卡';
+    const badge = document.createElement('span'); badge.className = 'typing-adaptive-badge'; badge.textContent = 'Suggestions only. Your level never changes automatically.';
     head.append(title, badge); panel.append(head);
     const rec = document.createElement('p'); rec.className = 'typing-adaptive-rec'; rec.textContent = report.recommendation;
     const evidence = document.createElement('p'); evidence.className = 'typing-adaptive-evidence';
     evidence.textContent = `${report.explain} | ${report.trendEvidence} (trend: ${report.accuracyTrend}) | ${report.difficultyAdvice}`;
     panel.append(rec, evidence);
-    const focus = report.targets.map((t) => t.value);
+    const focus = dedupeWeakSpots(report.targets.map((t) => t.value));
     if (focus.length) {
-      const button = document.createElement('button'); button.className = 'secondary typing-adaptive-practice'; button.textContent = 'PRACTICE THESE (SHADOW)';
+      const button = document.createElement('button'); button.className = 'secondary typing-adaptive-practice'; button.textContent = 'PRACTICE THESE';
       button.onclick = () => this.startWeakPractice(focus.slice(0, 4));
       panel.append(button);
     }
