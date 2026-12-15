@@ -66,7 +66,7 @@ export function analyzeAdaptive(attempts: TypingAttempt[], current?: MistakeRevi
   });
 
   const targets: AdaptiveTarget[] = [...bucket.values()]
-    .filter((t) => !isNoiseWeakSpot(t.kind, t.value))
+    .filter((t) => !isNoiseWeakSpot(t.kind, t.value) && !(t.kind === 'letter' && t.count < 3))
     .map((t) => ({ kind: t.kind, value: t.value, count: t.count, score: Math.round(t.weighted * 10) / 10 }))
     .sort((a, b) => b.score - a.score || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0))
     .slice(0, 6);
