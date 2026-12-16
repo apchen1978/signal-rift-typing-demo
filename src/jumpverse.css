@@ -1,0 +1,18 @@
+/* Jumpverse only (2026-12-17): keep the course on the first screen and give it room.
+   Loaded by main.ts after the shared styles.css, so WordForge and the hub are untouched. */
+.game-page .game-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 0 0 12px; }
+.game-page .game-head h2 { font-size: clamp(22px, 3vw, 34px); line-height: 1.05; margin: 2px 0 0; }
+.game-page .game-head .eyebrow { margin: 0; }
+.game-page .progress-panel { margin: 0 0 12px; max-width: none; }
+.game-page .canvas-wrap { position: relative; }
+.game-page .canvas-wrap canvas { display: block; max-width: 100%; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.game-page .game-controls { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .game-page .game-head { margin-bottom: 8px; flex-direction: column; align-items: flex-start; gap: 6px; }
+  /* the course is short on phones: show the hint in the empty sky, not over the runner */
+  .game-page .teaching-hint { top: 34px; bottom: auto; }
+  .game-page .game-head h2 { font-size: 22px; }
+  .game-page .progress-panel { margin-bottom: 8px; }
+  .game-page .canvas-wrap { margin-left: -2px; margin-right: -2px; }
+  .game-page .game-overlay { font-size: 9px; }
+}

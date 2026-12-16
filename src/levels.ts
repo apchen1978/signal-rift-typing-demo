@@ -25,7 +25,9 @@ function base(i: number): LevelObject[] {
   const groundY = 390;
   const o: LevelObject[] = [obj('ground', 0, groundY, { width: 10000, height: 50, color: '#17212a', properties: { attachTo: 'ground' } }), obj('start', 100, groundY - 70, { color: palette[i % palette.length] })];
   const orbTypes = ['yellow', 'pink', 'red', 'blue', 'green', 'black'] as const;
-  for (let x = 780; x < 5200; x += 920) { const orbType = orbTypes[Math.floor(x / 920 + i) % orbTypes.length]; o.push(obj('jumpOrb', x, 260 - (i % 2) * 35, { color: orbType === 'yellow' ? '#ffd84d' : orbType === 'pink' ? '#ff7ac8' : orbType === 'red' ? '#ff5b61' : orbType === 'blue' ? '#55b8ff' : orbType === 'green' ? '#63f58b' : '#20242d', properties: { orbType, activationRadius: 48, attachTo: 'freePlacement' } })); }
+  // Beginner path (2026-12-17): level 1 has no orbs, level 2 only the plain yellow launch.
+  if (i === 0) return o;
+  for (let x = 780; x < 5200; x += 920) { const orbType = i === 1 ? 'yellow' : orbTypes[Math.floor(x / 920 + i) % orbTypes.length]; o.push(obj('jumpOrb', x, 260 - (i % 2) * 35, { color: orbType === 'yellow' ? '#ffd84d' : orbType === 'pink' ? '#ff7ac8' : orbType === 'red' ? '#ff5b61' : orbType === 'blue' ? '#55b8ff' : orbType === 'green' ? '#63f58b' : '#20242d', properties: { orbType, activationRadius: 48, attachTo: 'freePlacement' } })); }
   return o;
 }
 function addRhythmPatterns(objects: LevelObject[], levelIndex: number, firstHazardX: number) {
@@ -38,8 +40,15 @@ function addRhythmPatterns(objects: LevelObject[], levelIndex: number, firstHaza
   // First real hazard starts after the level's mode-entry adaptation window
   // (see makeLevels): cube levels keep the classic cadence; non-cube levels
   // wait until the player has switched modes and found their footing.
-  for (let x = firstHazardX, beat = 0; x < 6300; x += 360, beat++) {
+  const step = levelIndex === 0 ? 430 : levelIndex === 1 ? 390 : 360;
+  for (let x = firstHazardX, beat = 0; x < 6300; x += step, beat++) {
     if (hasPortalCorridor(x) || hasPortalCorridor(x + 48)) continue;
+    if (levelIndex === 0) {
+      // First Signal teaches one thing: jump over a single hazard. Every third beat is a low saw.
+      if (beat % 3 === 2) objects.push(snapObjectToSurface(obj('saw', x, groundY, { color, scale: 0.8, designVariant: beat % 3 }), groundY));
+      else groundSpike(x);
+      continue;
+    }
     if (flightLevel) {
       const high = (beat + levelIndex) % 2 === 0;
       const saw = obj('saw', x, high ? 126 : 286, { color, scale: 0.82, designVariant: beat % 3, properties: { attachTo: 'freePlacement' } });
@@ -130,15 +139,15 @@ export function makeLevels(): LevelData[] { return names.map((name, i) => { cons
   // y=300 for their jump-through design. Cube levels spawn in cube anyway.
   const firstModeX = nonCube ? 300 : 900;
   const firstModeY = nonCube ? 348 : 300;
-  objects.push(obj('modePortal', firstModeX, firstModeY, { properties: { mode }, color: '#6ee7d8' }));
-  for (let x = 900; x < 6000; x += 900) { if (x === firstModeX) continue; objects.push(obj('modePortal', x, 300, { properties: { mode }, color: '#6ee7d8' })); if (i >= 2) objects.push(obj('gravityPortal', x + 280, 250, { color: '#ff8a5c' })); if (i >= 4) objects.push(obj('speedPortal', x + 460, 280, { properties: { speedTier: i >= 8 ? 'FASTER' : 'FAST' }, color: '#ffc94d' })); if (i >= 5) objects.push(obj('miniPortal', x + 590, 290, { color: '#b78bff' })); if (i >= 8) objects.push(obj('dualPortal', x + 710, 280, { color: '#8ef07d' })); }
+  if (i >= 2) objects.push(obj('modePortal', firstModeX, firstModeY, { properties: { mode }, color: '#6ee7d8' }));
+  if (i >= 2) for (let x = 900; x < 6000; x += 900) { if (x === firstModeX) continue; objects.push(obj('modePortal', x, 300, { properties: { mode }, color: '#6ee7d8' })); if (i >= 2) objects.push(obj('gravityPortal', x + 280, 250, { color: '#ff8a5c' })); if (i >= 4) objects.push(obj('speedPortal', x + 460, 280, { properties: { speedTier: i >= 8 ? 'FASTER' : 'FAST' }, color: '#ffc94d' })); if (i >= 5) objects.push(obj('miniPortal', x + 590, 290, { color: '#b78bff' })); if (i >= 8) objects.push(obj('dualPortal', x + 710, 280, { color: '#8ef07d' })); }
   if (i === 1 || i === 3 || i === 6 || i === 9 || i === 10) for (let x = 1200; x < 6000; x += 700) objects.push(obj('platform', x, 240 - (x % 3) * 35, { width: 120, height: 16, color: palette[(i + 2) % palette.length] }));
   addPortalGates(objects, i, firstModeX);
   addGravityRoutes(objects, i);
   // First real hazard window: after the mode switch the player gets an
   // adaptation runway (~x=300→700+) before the first obstacle. Cube levels
   // keep their original entry cadence (620 for the intro pair, 440 later).
-  const firstHazardX = nonCube ? 700 : i <= 1 ? 620 : 440;
+  const firstHazardX = nonCube ? 700 : i === 0 ? 760 : i === 1 ? 620 : 440;
   addRhythmPatterns(objects, i, firstHazardX);
   addFlightBoundaryHazards(objects, i);
   return { id: `official-${i + 1}`, name, difficulty: diffs[i], color: palette[i % palette.length], bpm: 128 + i * 5, speed: 4.2 + i * .22, length: 6800 + i * 180, ground: { y: 390, height: 50, ceilingY: 52 }, objects }; }); }
