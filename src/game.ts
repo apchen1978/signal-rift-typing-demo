@@ -8,6 +8,8 @@ export interface GameCallbacks {
   onOrb?: (type: OrbType) => void;
   onSpeedChange?: (from: SpeedTier, to: SpeedTier, multiplier: number) => void;
   onTeaching?: (key: string, text: string) => void;
+  onAttempt?: (attempts: number) => void;
+  onCheckpoint?: (percent: number) => void;
 }
 
 export class GameEngine {
@@ -47,6 +49,12 @@ export class GameEngine {
   private squash = 0;
   private wasGrounded = true;
   attempts = 1;
+  // Automatic checkpoints (2026-12-17): a fraction of the course between saves (0 = off).
+  // Set by the page: harder levels in a normal run, and every practice run.
+  autoCheckpointEvery = 0;
+  private nextAutoCheckpoint = 0;
+  private checkpointFlash = 0;
+  private hasCheckpoint = false;
   private readonly levelStartX = 100;
   private readonly renderObjects: LevelObject[];
   private readonly collisionObjects: LevelObject[];
@@ -115,7 +123,12 @@ export class GameEngine {
     this.respawn = 0;
     this.attempts = 1;
     this.particles.length = 0;
-    this.reset(this.runMode === 'practice' ? this.checkpoint : 0, this.runMode === 'practice' ? this.checkpointState : {});
+    // A fresh start always begins at the line; checkpoints only carry over within one run.
+    this.checkpoint = 0;
+    this.checkpointState = {};
+    this.hasCheckpoint = false;
+    this.nextAutoCheckpoint = this.autoCheckpointEvery;
+    this.reset(0, {});
     this.teach('jump', 'JUMP  Press Space / Click / Tap to hop over spikes and saws.');
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(this.loop);
@@ -139,7 +152,10 @@ export class GameEngine {
 
   setCheckpoint() {
     this.checkpoint = Math.max(0, this.player.x - this.levelStartX);
-    this.checkpointState = { gravity: this.player.gravity, mode: this.player.mode, speed: this.player.speed, speedTier: this.player.speedTier, mini: this.player.mini, dual: this.player.dual, angle: this.player.angle };
+    this.hasCheckpoint = true;
+    this.checkpointFlash = 1.2;
+    this.callbacks.onCheckpoint?.(this.progressPercent());
+    this.checkpointState = { y: this.player.y, vy: 0, grounded: this.player.grounded, gravity: this.player.gravity, mode: this.player.mode, speed: this.player.speed, speedTier: this.player.speedTier, mini: this.player.mini, dual: this.player.dual, angle: this.player.angle };
   }
 
   private loop = (now: number) => {
@@ -173,7 +189,7 @@ export class GameEngine {
     const p = this.player;
     if (this.respawn > 0) {
       this.respawn -= dt;
-      if (this.respawn <= 0) { this.attempts++; this.reset(this.runMode === 'practice' ? this.checkpoint : 0, this.runMode === 'practice' ? this.checkpointState : {}); }
+      if (this.respawn <= 0) { this.attempts++; this.callbacks.onAttempt?.(this.attempts); this.reset(this.hasCheckpoint ? this.checkpoint : 0, this.hasCheckpoint ? this.checkpointState : {}); }
       this.stepEffects(dt);
       return;
     }
@@ -268,6 +284,11 @@ export class GameEngine {
     }
 
     const progress = this.progressPercent();
+    if (this.autoCheckpointEvery > 0 && progress < 97 && progress / 100 >= this.nextAutoCheckpoint && this.safeToSave()) {
+      this.setCheckpoint();
+      while (this.nextAutoCheckpoint <= progress / 100) this.nextAutoCheckpoint += this.autoCheckpointEvery;
+    }
+    this.checkpointFlash = Math.max(0, this.checkpointFlash - dt);
     this.callbacks.onProgress(progress);
     if (progress >= 100) { this.stop(); this.callbacks.onComplete(); }
   }
@@ -386,6 +407,34 @@ export class GameEngine {
     if (o.type === 'speedPortal') this.teach('speed', 'SPEED PORTAL  Cross it to change forward speed.');
   }
 
+  // Only save where a respawn is fair: standing on something (or flying), and no hazard just ahead or around.
+  private safeToSave() {
+    const p = this.player;
+    const flying = p.mode === 'ship' || p.mode === 'wave' || p.mode === 'ufo';
+    if (!flying && !p.grounded) return false;
+    // Look only along the band the runner travels in, and keep about half a second of clear course ahead.
+    const clearAhead = Math.max(150, this.worldSpeed * .55);
+    const centre = p.y + p.size / 2;
+    for (const o of this.collisionObjects) {
+      if (o.x > p.x + p.size + clearAhead) break;
+      const size = 32 * o.scale;
+      if (o.x + size < p.x - 24) continue;
+      if (o.type !== 'spike' && o.type !== 'saw' && o.type !== 'chainSaw') continue;
+      if (Math.abs(o.y + size / 2 - centre) < (flying ? 40 : 56)) return false;
+    }
+    return true;
+  }
+  private drawCheckpoint() {
+    if (!this.hasCheckpoint) return;
+    const c = this.ctx, x = this.levelStartX + this.checkpoint + this.player.size / 2;
+    const base = this.checkpointState.gravity && this.checkpointState.gravity < 0 ? this.ceilingY : this.groundY;
+    const up = this.checkpointState.gravity && this.checkpointState.gravity < 0 ? 1 : -1;
+    c.save();
+    c.strokeStyle = '#6ee7d8'; c.fillStyle = '#6ee7d8'; c.shadowColor = '#6ee7d8'; c.shadowBlur = 10; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(x, base); c.lineTo(x, base + up * 46); c.stroke();
+    c.beginPath(); c.moveTo(x, base + up * 46); c.lineTo(x + 18, base + up * 39); c.lineTo(x, base + up * 32); c.closePath(); c.fill();
+    c.restore();
+  }
   private dust(x: number, y: number, n: number) {
     for (let i = 0; i < n; i++) this.particles.push({ x, y, vx: (Math.random() - .5) * 160 - 60, vy: -Math.random() * 90 * this.player.gravity, life: .35, max: .35, color: '#cfe8e2', size: 2 + Math.random() * 2 });
   }
@@ -416,12 +465,16 @@ export class GameEngine {
     const shakeY = this.shake > 0 ? (Math.random() - .5) * 8 * (this.shake / .28) : 0;
     c.save(); c.translate(-this.camera + shakeX, shakeY); this.visibleObjectCount = 0;
     for (const o of this.renderObjects) { if (o.type !== 'ground' && o.x > this.camera + w + 120) break; if (o.type !== 'ground' && o.x < this.camera - 120) continue; this.drawObject(o); this.visibleObjectCount++; }
+    this.drawCheckpoint();
     if (this.respawn <= 0) this.drawPlayer();
     for (const q of this.particles) { c.globalAlpha = Math.max(0, q.life / q.max); c.fillStyle = q.color; c.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size); }
     c.globalAlpha = 1;
     c.restore();
     if (this.flash > 0) { c.fillStyle = `rgba(255,120,90,${(this.flash / .18) * .22})`; c.fillRect(0, 0, w, h); }
-    c.save(); c.font = '600 13px monospace'; c.fillStyle = 'rgba(238,244,237,.62)'; c.fillText(`ATTEMPT ${this.attempts}`, 18, this.ceilingY + 34); c.restore();
+    c.save(); c.font = '600 13px monospace'; c.fillStyle = 'rgba(238,244,237,.62)'; c.fillText(`ATTEMPT ${this.attempts}`, 18, this.ceilingY + 34);
+    if (this.autoCheckpointEvery > 0) { c.fillStyle = 'rgba(110,231,216,.7)'; c.fillText(this.runMode === 'practice' ? 'PRACTICE · AUTO CHECKPOINTS' : 'AUTO CHECKPOINTS', 18, this.ceilingY + 54); }
+    if (this.checkpointFlash > 0) { c.globalAlpha = Math.min(1, this.checkpointFlash * 2); c.font = '700 16px monospace'; c.fillStyle = '#6ee7d8'; c.textAlign = 'center'; c.fillText('CHECKPOINT SAVED', w / 2, this.ceilingY + 40); }
+    c.restore();
     if (this.debug) this.drawDebug(h); if (this.performanceDebug) this.drawPerformanceHud();
   }
   private drawAtmosphere(w: number, h: number) {

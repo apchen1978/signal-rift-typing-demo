@@ -16,3 +16,8 @@
   .game-page .canvas-wrap { margin-left: -2px; margin-right: -2px; }
   .game-page .game-overlay { font-size: 9px; }
 }
+
+/* Checkpoints and the practice entry (2026-12-17) */
+.game-page .stuck-tip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; padding: 14px 18px; border: 1px solid rgba(110, 231, 216, .6); background: rgba(8, 16, 18, .92); color: #dffaf5; font: 12px monospace; letter-spacing: .06em; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.game-page .stuck-tip[hidden] { display: none; }
+.game-page .practice-toggle[aria-pressed="true"] { border-color: #6ee7d8; color: #6ee7d8; }
