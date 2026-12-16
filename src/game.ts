@@ -34,6 +34,19 @@ export class GameEngine {
   // Trail ghost history (presentation only) — previous player poses drawn with
   // fading alpha while airborne / flying, so movement reads as motion.
   private trail: Array<{ x: number; y: number; angle: number; size: number; mode: GameMode }> = [];
+  // View (2026-12-17): the world is drawn at a scale so a phone still sees enough of the course ahead.
+  private viewW = 960;
+  private viewH = 450;
+  private scale = 1;
+  private lead = 180;
+  private readonly worldH = 450;
+  // Feel: landing dust, a burst on a crash, a short shake, squash on landing, and an attempt count.
+  private particles: Array<{ x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number }> = [];
+  private shake = 0;
+  private flash = 0;
+  private squash = 0;
+  private wasGrounded = true;
+  attempts = 1;
   private readonly levelStartX = 100;
   private readonly renderObjects: LevelObject[];
   private readonly collisionObjects: LevelObject[];
@@ -70,10 +83,20 @@ export class GameEngine {
 
   resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    this.canvas.width = innerWidth * dpr;
-    this.canvas.height = Math.max(430, innerHeight * .62) * dpr;
-    this.canvas.style.height = `${this.canvas.height / dpr}px`;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Use the box the canvas really sits in (the old code used the window width, which stretched the picture).
+    const cssW = Math.max(280, this.canvas.parentElement?.clientWidth || this.canvas.clientWidth || innerWidth);
+    const roomH = Math.max(240, Math.min(innerHeight * .66, 560));
+    // Show at least ~560 world px (about 1.7 s of course ahead at the first speed) and the whole world height.
+    this.scale = Math.min(1, cssW / 560, roomH / this.worldH);
+    this.lead = this.scale < 1 ? 120 : 180;
+    const cssH = this.scale < 1 ? Math.round(this.worldH * this.scale) : Math.round(Math.max(430, roomH));
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.viewW = cssW / this.scale;
+    this.viewH = cssH / this.scale;
+    this.ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, 0, 0);
   }
 
   setInput(active: boolean) {
@@ -90,7 +113,10 @@ export class GameEngine {
     this.running = true;
     this.last = performance.now();
     this.respawn = 0;
+    this.attempts = 1;
+    this.particles.length = 0;
     this.reset(this.runMode === 'practice' ? this.checkpoint : 0, this.runMode === 'practice' ? this.checkpointState : {});
+    this.teach('jump', 'JUMP  Press Space / Click / Tap to hop over spikes and saws.');
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -101,6 +127,8 @@ export class GameEngine {
     this.player = { x: this.levelStartX + distance, y: this.groundY - 28, vy: 0, size: 28, mode: 'cube', gravity: 1, speed: this.level.speed, speedTier: 'NORMAL' as SpeedTier, mini: false, dual: false, grounded: true, angle: 0, ...state };
     this.player.size = this.player.mini ? 18 : 28;
     this.camera = Math.max(0, distance - 100);
+    this.trail.length = 0;
+    this.wasGrounded = true;
     this.lastPortalId = null;
     this.orbTriggered.clear();
     this.orbActive.clear();
@@ -145,7 +173,8 @@ export class GameEngine {
     const p = this.player;
     if (this.respawn > 0) {
       this.respawn -= dt;
-      if (this.respawn <= 0) this.reset(this.runMode === 'practice' ? this.checkpoint : 0, this.runMode === 'practice' ? this.checkpointState : {});
+      if (this.respawn <= 0) { this.attempts++; this.reset(this.runMode === 'practice' ? this.checkpoint : 0, this.runMode === 'practice' ? this.checkpointState : {}); }
+      this.stepEffects(dt);
       return;
     }
 
@@ -180,7 +209,12 @@ export class GameEngine {
     }
 
     p.grounded = false;
+    const fallingSpeed = Math.abs(p.vy);
     if (this.resolveSurfaceCollision(previousX, previousY)) {
+      if (!this.wasGrounded && fallingSpeed > 180) {
+        this.squash = Math.min(1, fallingSpeed / 900);
+        this.dust(p.x + p.size / 2, p.gravity > 0 ? p.y + p.size : p.y, 6);
+      }
       p.vy = 0;
       p.grounded = true;
       if (p.mode === 'cube') p.angle = this.snapAngle(p.angle);
@@ -202,7 +236,7 @@ export class GameEngine {
 
       if (['spike', 'saw', 'chainSaw'].includes(o.type) && this.hazardSweptHit(o, previousX, previousY)) {
         this.callbacks.onDeath(true);
-        if (this.runMode !== 'noclip') { this.respawn = 0.36; return; }
+        if (this.runMode !== 'noclip') { this.crash(); this.respawn = 0.42; return; }
       }
 
       if (o.type === 'jumpOrb') {
@@ -217,7 +251,9 @@ export class GameEngine {
       if (this.runMode === 'practice' && o.type === 'decoration' && o.properties.checkpoint === true && this.hit(o)) this.setCheckpoint();
     }
 
-    const cameraTarget = Math.max(0, p.x - 180);
+    this.wasGrounded = p.grounded;
+    this.stepEffects(dt);
+    const cameraTarget = Math.max(0, p.x - this.lead);
     const cameraSmoothing = 1 - Math.exp(-12 * dt);
     this.camera += (cameraTarget - this.camera) * cameraSmoothing;
 
@@ -350,14 +386,42 @@ export class GameEngine {
     if (o.type === 'speedPortal') this.teach('speed', 'SPEED PORTAL  Cross it to change forward speed.');
   }
 
+  private dust(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) this.particles.push({ x, y, vx: (Math.random() - .5) * 160 - 60, vy: -Math.random() * 90 * this.player.gravity, life: .35, max: .35, color: '#cfe8e2', size: 2 + Math.random() * 2 });
+  }
+  private crash() {
+    const p = this.player, cx = p.x + p.size / 2, cy = p.y + p.size / 2;
+    const colors = ['#ffd166', '#fff3d6', '#ffb84d', '#6ee7d8'];
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 320;
+      this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * v + this.worldSpeed * .4, vy: Math.sin(a) * v, life: .6, max: .6, color: colors[i % colors.length], size: 2 + Math.random() * 4 });
+    }
+    this.shake = .28;
+    this.flash = .18;
+    this.trail.length = 0;
+  }
+  private stepEffects(dt: number) {
+    for (const q of this.particles) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 900 * dt; q.vx *= .98; }
+    this.particles = this.particles.filter(q => q.life > 0);
+    this.shake = Math.max(0, this.shake - dt);
+    this.flash = Math.max(0, this.flash - dt);
+    this.squash = Math.max(0, this.squash - dt * 6);
+  }
+
   private render() {
-    const c = this.ctx, w = innerWidth, h = this.canvas.height / (devicePixelRatio || 1);
+    const c = this.ctx, w = this.viewW, h = this.viewH;
     c.clearRect(0, 0, w, h);
     this.drawAtmosphere(w, h);
-    c.save(); c.translate(-this.camera, 0); this.visibleObjectCount = 0;
+    const shakeX = this.shake > 0 ? (Math.random() - .5) * 10 * (this.shake / .28) : 0;
+    const shakeY = this.shake > 0 ? (Math.random() - .5) * 8 * (this.shake / .28) : 0;
+    c.save(); c.translate(-this.camera + shakeX, shakeY); this.visibleObjectCount = 0;
     for (const o of this.renderObjects) { if (o.type !== 'ground' && o.x > this.camera + w + 120) break; if (o.type !== 'ground' && o.x < this.camera - 120) continue; this.drawObject(o); this.visibleObjectCount++; }
-    this.drawPlayer();
+    if (this.respawn <= 0) this.drawPlayer();
+    for (const q of this.particles) { c.globalAlpha = Math.max(0, q.life / q.max); c.fillStyle = q.color; c.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size); }
+    c.globalAlpha = 1;
     c.restore();
+    if (this.flash > 0) { c.fillStyle = `rgba(255,120,90,${(this.flash / .18) * .22})`; c.fillRect(0, 0, w, h); }
+    c.save(); c.font = '600 13px monospace'; c.fillStyle = 'rgba(238,244,237,.62)'; c.fillText(`ATTEMPT ${this.attempts}`, 18, this.ceilingY + 34); c.restore();
     if (this.debug) this.drawDebug(h); if (this.performanceDebug) this.drawPerformanceHud();
   }
   private drawAtmosphere(w: number, h: number) {
@@ -379,11 +443,27 @@ export class GameEngine {
     const c = this.ctx, half = size / 2;
     c.save(); c.translate(x + half, y + half); c.rotate(angle); c.globalAlpha = alpha;
     c.fillStyle = fill; c.strokeStyle = stroke; c.shadowColor = shadow; c.shadowBlur = blur;
+    if (mode === 'cube' && core) {
+      // Cube: a solid tile with a light-to-dark face, a bright rim and a cut-corner core.
+      const g = c.createLinearGradient(-half, -half, half, half);
+      g.addColorStop(0, '#ffe7a3'); g.addColorStop(.45, fill); g.addColorStop(1, '#e08a1e');
+      c.fillStyle = g;
+      c.beginPath(); c.rect(-half, -half, size, size); c.fill();
+      c.shadowBlur = 0; c.lineWidth = 2; c.strokeStyle = stroke; c.stroke();
+      c.fillStyle = '#1b1408'; c.globalAlpha = alpha * .9;
+      const k = half * .5;
+      c.beginPath(); c.moveTo(-k, -k * .4); c.lineTo(-k * .4, -k); c.lineTo(k, -k); c.lineTo(k, k * .4); c.lineTo(k * .4, k); c.lineTo(-k, k); c.closePath(); c.fill();
+      c.fillStyle = '#ffd166'; c.globalAlpha = alpha;
+      c.fillRect(-k * .28, -k * .28, k * .56, k * .56);
+      c.restore();
+      return;
+    }
     c.beginPath();
     if (mode === 'ship') { c.moveTo(half, 0); c.lineTo(-half, -half * .68); c.lineTo(-half * .48, 0); c.lineTo(-half, half * .68); }
     else if (mode === 'wave') { c.moveTo(half, 0); c.lineTo(-half, -half); c.lineTo(-half * .34, 0); c.lineTo(-half, half); }
     else if (mode === 'ufo') { c.arc(0, 0, half * .82, Math.PI, 0); c.lineTo(half * .5, half * .58); c.lineTo(-half * .5, half * .58); c.closePath(); }
     else if (mode === 'ball') { c.arc(0, 0, half * .78, 0, Math.PI * 2); }
+    else if (mode === 'cube') { c.rect(-half, -half, size, size); }
     else { c.moveTo(-half, 0); c.lineTo(0, -half); c.lineTo(half, 0); c.lineTo(0, half); }
     c.closePath(); c.fill(); c.shadowBlur = 0; c.lineWidth = 1.4; c.stroke();
     // Original "signal core" mark — a warm inner core plus a centre dot so the
@@ -409,12 +489,19 @@ export class GameEngine {
       const fade = (i + 1) / this.trail.length;
       this.drawPlayerShape(t.x, t.y, t.angle, t.size, t.mode, '#ffd166', '#fff3d6', '#ffd166', .10 * fade, 0, false);
     }
-    this.drawPlayerShape(p.x, p.y, p.angle, p.size, p.mode, '#ffd166', '#fff3d6', '#ffb84d', 1, 18, true);
-    c.save(); c.globalAlpha = .45; c.strokeStyle = '#7a4a12'; c.lineWidth = 1.6;
-    c.beginPath(); c.moveTo(p.x + half - 6, p.y + half); c.lineTo(p.x + half + 6, p.y + half); c.stroke(); c.restore();
+    if (this.squash > 0 && p.grounded) {
+      const sx = 1 + this.squash * .22, sy = 1 - this.squash * .2;
+      const baseY = p.gravity > 0 ? p.y + p.size : p.y;
+      c.save(); c.translate(p.x + half, baseY); c.scale(sx, sy); c.translate(-(p.x + half), -baseY);
+      this.drawPlayerShape(p.x, p.y, p.angle, p.size, p.mode, '#ffd166', '#fff3d6', '#ffb84d', 1, 18, true);
+      c.restore();
+    } else {
+      this.drawPlayerShape(p.x, p.y, p.angle, p.size, p.mode, '#ffd166', '#fff3d6', '#ffb84d', 1, 18, true);
+    }
+
   }
   private drawPerformanceHud() { const c = this.ctx; const p = this.player; c.save(); c.fillStyle = 'rgba(5,10,14,.9)'; c.fillRect(16, 16, 310, 236); c.fillStyle = '#b8ff3d'; c.font = '11px monospace'; c.fillText(`FPS: ${this.perf.fps.toFixed(0)}`, 28, 36); c.fillText(`Frame: ${this.perf.frameMs.toFixed(2)}ms`, 28, 54); c.fillText(`Physics: ${this.perf.physicsMs.toFixed(2)}ms`, 28, 72); c.fillText(`Render: ${this.perf.renderMs.toFixed(2)}ms`, 28, 90); c.fillText(`Objects: ${this.visibleObjectCount} / ${this.renderObjects.length}`, 28, 108); c.fillText(`Collision: ${this.collisionCheckCount}`, 28, 126); c.fillText(`MODE: ${p.mode.toUpperCase()}`, 28, 152); c.fillText(`WORLD SPEED: ${this.worldSpeed.toFixed(0)}`, 28, 170); c.fillText(`BASE SPEED: ${this.baseWorldSpeed.toFixed(0)}`, 28, 188); c.fillText(`MULTIPLIER: ${this.speedMultiplier.toFixed(2)}  TIER: ${p.speedTier}`, 28, 206); c.fillText(`vy: ${p.vy.toFixed(1)}  gravitySign: ${p.gravity}`, 28, 224); c.fillText(`input: ${this.input ? 'HELD' : 'RELEASED'}`, 28, 242); c.restore(); }
-  private drawDebug(h: number) { const c = this.ctx, p = this.player; c.save(); c.translate(-this.camera, 0); c.strokeStyle = '#4de3ff'; c.lineWidth = 2; c.strokeRect(p.x, p.y, p.size, p.size); c.strokeStyle = '#b8ff3d'; c.beginPath(); c.moveTo(this.camera - 20, this.groundY); c.lineTo(this.camera + innerWidth + 20, this.groundY); c.moveTo(this.camera - 20, this.ceilingY); c.lineTo(this.camera + innerWidth + 20, this.ceilingY); c.stroke(); c.strokeStyle = '#ffbd4a'; for (const o of this.level.objects) { if (o.type === 'platform') c.strokeRect(o.x, o.y, o.width || 120, o.height || 16); if (o.type === 'jumpOrb') { const radius = Number(o.properties.activationRadius) || 16; c.beginPath(); c.arc(o.x + 16, o.y + 16, radius + p.size / 2, 0, Math.PI * 2); c.stroke(); } } c.fillStyle = '#eef4ed'; c.font = '11px monospace'; c.fillText(`DEBUG F3  grounded=${p.grounded} gravitySign=${p.gravity} y=${p.y.toFixed(1)}`, this.camera + 18, Math.max(18, h - 18)); c.restore(); }
+  private drawDebug(h: number) { const c = this.ctx, p = this.player; c.save(); c.translate(-this.camera, 0); c.strokeStyle = '#4de3ff'; c.lineWidth = 2; c.strokeRect(p.x, p.y, p.size, p.size); c.strokeStyle = '#b8ff3d'; c.beginPath(); c.moveTo(this.camera - 20, this.groundY); c.lineTo(this.camera + this.viewW + 20, this.groundY); c.moveTo(this.camera - 20, this.ceilingY); c.lineTo(this.camera + this.viewW + 20, this.ceilingY); c.stroke(); c.strokeStyle = '#ffbd4a'; for (const o of this.level.objects) { if (o.type === 'platform') c.strokeRect(o.x, o.y, o.width || 120, o.height || 16); if (o.type === 'jumpOrb') { const radius = Number(o.properties.activationRadius) || 16; c.beginPath(); c.arc(o.x + 16, o.y + 16, radius + p.size / 2, 0, Math.PI * 2); c.stroke(); } } c.fillStyle = '#eef4ed'; c.font = '11px monospace'; c.fillText(`DEBUG F3  grounded=${p.grounded} gravitySign=${p.gravity} y=${p.y.toFixed(1)}`, this.camera + 18, Math.max(18, h - 18)); c.restore(); }
   private drawObject(o: LevelObject) { const c = this.ctx; c.save(); c.translate(o.x, o.y); c.rotate(o.rotation * Math.PI / 180); c.globalAlpha = o.opacity; const size = 32 * o.scale; c.strokeStyle = o.color; c.fillStyle = o.color; c.shadowColor = o.color; c.shadowBlur = 10;
     if (o.type === 'ground') { const width = o.width || 10000, height = o.height || this.groundHeight; c.shadowBlur = 0; const ground = c.createLinearGradient(0, 0, 0, height); ground.addColorStop(0, '#263a43'); ground.addColorStop(.12, '#172630'); ground.addColorStop(1, '#0d141d'); c.fillStyle = ground; c.fillRect(0, 0, width, height); c.strokeStyle = '#7ad3d0'; c.globalAlpha = .75; c.strokeRect(0, .5, width, 1); c.globalAlpha = .22; c.strokeStyle = '#5e9b9b'; for (let x = 0; x < width; x += 64) { c.beginPath(); c.moveTo(x, 11); c.lineTo(x + 30, 11); c.lineTo(x + 40, 21); c.lineTo(x + 64, 21); c.stroke(); }
     } else if (o.type === 'platform') { const width = o.width || 120, height = o.height || 16; c.shadowBlur = 0; c.fillStyle = '#1a3035'; c.fillRect(0, 0, width, height); c.strokeStyle = o.color; c.globalAlpha = .78; c.strokeRect(0, .5, width, height - 1); c.globalAlpha = .26; for (let x = 10; x < width; x += 22) c.fillRect(x, 5, 12, 2);
