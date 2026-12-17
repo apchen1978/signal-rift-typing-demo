@@ -30,7 +30,9 @@ npm run dev
 桌面使用 Space、上方向鍵或滑鼠點擊；手機使用觸控 Canvas。持續按住會依模式產生不同動作。遊戲內可快速 Restart，Practice 可手動設定 checkpoint。
 
 - **要放手的位（2026-12-17）**：First Signal 有兩道懸空尖刺（hang gate）— 要放開、貼地滑過去；一直按住跳會撞到。飛行模式（Ship／Wave／UFO）也夾在軌道（天花板／地板）之內，按住向上飛不會再穿出關卡。
-- **Settings（右上）**：SOUND（跳躍、傳送門、checkpoint、過關提示音）與 MUSIC（原創 WebAudio loop：kick／hat／bass／pluck，跟每關 BPM 走）各自開關、存的 localStorage；RESET PROGRESS 需按兩次確認；遊戲中開 Settings 會暫停該局、關掉後續跑。
+- **Settings（右上）**：SOUND（跳躍、傳送門、checkpoint、過關提示音）與 MUSIC（原創 WebAudio loop：kick／hat／bass／pluck，跟每關 BPM 走）各自開關、存的 localStorage；RESET PROGRESS 需按兩次確認；遊戲中開 Settings 會暫停該局、關掉後續跑。SETTINGS 內另有 `HOW TO PLAY` 可重看教學。
+- **過關成績與分享（2026-12-17）**：CLEAN SIGNAL 卡多了 TIME／ATTEMPTS／DEATHS（0 死＋第一次就過有 `FIRST TRY` 徽章）；`COPY RESULT` 複製一段成績文字（支援 Web Share 的瀏覽器多一個 `SHARE`）；一按 COPY／SHARE 就會停止 4 秒自動接關；最快時間與 0 死紀錄寫入 localStorage，Level Select 卡顯示 `COMPLETED · m:ss.s · NO-DEATH`。NOCLIP／PRACTICE 不計 best time。
+- **第一次玩的 HOW TO PLAY（2026-12-17）**：第一次 normal run（官方關）會先出 3 格教學（JUMP／HOLD／RELEASE）＋ START；SPACE／ENTER／ESC 或 `GOT IT — START` 開始；之後可從 Settings → `HOW TO PLAY` 再開；RESET PROGRESS 會一併重設教學旗標。
 - 聲音全部由 WebAudio 即時合成（`src/jumpverse-audio.ts`），沒有新增任何音檔；`?bot` 會把 engine 與 audio state 掛到 `window.__jumpverse`／`window.__jumpverseAudio`，方便自動化測試。
 
 ## English Typing Challenge

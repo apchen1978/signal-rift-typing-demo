@@ -123,3 +123,8 @@ a.topbar-link{color:var(--muted);text-decoration:none;font:500 11px 'DM Mono',mo
 .typing-head-zh{display:inline-block;margin-left:.5em;font-size:.38em;font-weight:600;letter-spacing:.14em;color:var(--green);vertical-align:middle;white-space:nowrap}
 .typing-sub-zh{display:block;margin-top:6px}@media(max-width:600px){.typing-sub-zh{margin-top:0}}
 @media(min-width:601px){.typing-page{padding-top:40px}.typing-head{margin-bottom:16px}.typing-head h2{margin-bottom:8px}}
+
+/* Gaming World hub: Jumpverse card meta line (Paul 2026-12-17) */
+.hub-meta{display:block;margin-top:6px;color:var(--muted);font:11px/1.5 monospace;letter-spacing:.03em}
+.hub-card{display:flex;flex-direction:column}
+.hub-cta{margin-top:auto}
