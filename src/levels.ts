@@ -74,6 +74,17 @@ function addRhythmPatterns(objects: LevelObject[], levelIndex: number, firstHaza
       }
     }
   }
+  if (levelIndex === 0) {
+    // Hold-breaker (Paul 2026-12-17): First Signal was cleared by holding Space (bunny-hop) with zero timing.
+    // Two low "hang gates" — inverted spikes floating just above the runner — sit on clear ground between hazards.
+    // A grounded cube slides under them (player top 362 vs hazard bottom ~324); a hopper flies into them.
+    // They are 128 px wide on purpose: the hop arc is safe over the core for only ~56 px, so holding cannot slip past.
+    for (const gx of [1780, 3080]) {
+      for (let k = 0; k < 4; k++) {
+        objects.push(obj('spike', gx + k * 32, 302, { color, rotation: 180, designVariant: k % 3, properties: { attachTo: 'freePlacement', hangGate: true } }));
+      }
+    }
+  }
 }
 function addGravityRoutes(objects: LevelObject[], levelIndex: number) {
   if (levelIndex < 2) return;
@@ -94,11 +105,22 @@ function addGravityRoutes(objects: LevelObject[], levelIndex: number) {
 }
 function addFlightBoundaryHazards(objects: LevelObject[], levelIndex: number) {
   const flightLevel = levelIndex === 3 || levelIndex === 4 || levelIndex === 8 || levelIndex === 9;
-  if (!flightLevel) return;
   const groundY = 390;
   const ceilingY = 52;
   const color = palette[(levelIndex + 1) % palette.length];
   const hasPortalCorridor = (x: number) => objects.some(o => o.type.endsWith('Portal') && Math.abs(o.x - x) < 132);
+  if (levelIndex === 5) {
+    // Paul 2026-12-17: Hover Field is the UFO level. It keeps its ground-hazard rhythm, but without a ceiling a held
+    // UFO rose out of the top of the level and cleared the whole course above every hazard. A sparse roof line keeps
+    // the ceiling honest (hold = hug the roof = hit the spikes) without turning the level into a rail-wall flight level.
+    // (No portal-corridor skipping here: the portals sit at y 250-300, far below this ceiling line, and the
+    // corridor gaps between them left the roof almost empty — the held UFO still slipped through to ~79%.)
+    for (let x = 1500, index = 0; x < 6300; x += 32, index++) {
+      objects.push(snapObjectToSurface(obj('spike', x, ceilingY, { color, rotation: 180, designVariant: index % 3, properties: { attachTo: 'ceiling', flightBoundary: true } }), ceilingY, 'ceiling'));
+    }
+    return;
+  }
+  if (!flightLevel) return;
   // The dense flight wall starts after the ship/wave adaptation window (mode
   // switch at ~300, rhythm saws 700–1500) instead of right at the first beats.
   for (let x = 1500, index = 0; x < 6300; x += 28, index++) {

@@ -19,6 +19,7 @@ export class GameEngine {
   runMode: RunMode = 'normal';
   callbacks: GameCallbacks;
   running = false;
+  paused = false;
   debug = false;
   performanceDebug = false;
   private raf = 0;
@@ -94,9 +95,12 @@ export class GameEngine {
     // Use the box the canvas really sits in (the old code used the window width, which stretched the picture).
     const cssW = Math.max(280, this.canvas.parentElement?.clientWidth || this.canvas.clientWidth || innerWidth);
     const roomH = Math.max(240, Math.min(innerHeight * .66, 560));
-    // Show at least ~560 world px (about 1.7 s of course ahead at the first speed) and the whole world height.
-    this.scale = Math.min(1, cssW / 560, roomH / this.worldH);
-    this.lead = this.scale < 1 ? 120 : 180;
+    // Paul 2026-12-17: a phone is width-bound, so the old 560-px world window left the course only 286 px tall.
+    // Below 560 css px, show 450 world px instead: the course fills ~25% more of the screen and the runner reads
+    // bigger. Desktop / tablet keep the original 560 px window and full scale.
+    const viewWindow = cssW < 560 ? 450 : 560;
+    this.scale = Math.min(1, cssW / viewWindow, roomH / this.worldH);
+    this.lead = this.scale < 1 ? 100 : 180;
     const cssH = this.scale < 1 ? Math.round(this.worldH * this.scale) : Math.round(Math.max(430, roomH));
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
@@ -118,6 +122,7 @@ export class GameEngine {
 
   start(mode: RunMode = this.runMode) {
     this.runMode = mode;
+    this.paused = false;
     this.running = true;
     this.last = performance.now();
     this.respawn = 0;
@@ -134,7 +139,10 @@ export class GameEngine {
     this.raf = requestAnimationFrame(this.loop);
   }
 
-  stop() { this.running = false; cancelAnimationFrame(this.raf); }
+  stop() { this.running = false; this.paused = false; cancelAnimationFrame(this.raf); }
+  // Pause / resume (Paul 2026-12-17): the settings panel freezes a run instead of restarting it.
+  pause() { if (!this.running) return; this.paused = true; this.running = false; cancelAnimationFrame(this.raf); }
+  resume() { if (!this.paused) return; this.paused = false; this.last = performance.now(); this.running = true; this.raf = requestAnimationFrame(this.loop); }
 
   reset(distance = 0, state: Partial<typeof this.player> = {}) {
     this.player = { x: this.levelStartX + distance, y: this.groundY - 28, vy: 0, size: 28, mode: 'cube', gravity: 1, speed: this.level.speed, speedTier: 'NORMAL' as SpeedTier, mini: false, dual: false, grounded: true, angle: 0, ...state };
@@ -224,6 +232,12 @@ export class GameEngine {
       p.angle = Math.atan2(p.vy, this.worldSpeed);
     }
 
+    // Keep every mode inside the signal corridor (Paul 2026-12-17). Before this, ship / wave / UFO held upward
+    // flew out of the top of the level, above every hazard — holding Space cleared Ripple Sector. Clamp against the
+    // far wall (the ceiling for normal gravity, the ground when gravity is flipped) so flight modes stay in play.
+    if (p.gravity > 0 && p.y < this.ceilingY) { p.y = this.ceilingY; if (p.vy < 0) p.vy = 0; }
+    if (p.gravity < 0 && p.y + p.size > this.groundY) { p.y = this.groundY - p.size; if (p.vy > 0) p.vy = 0; }
+
     p.grounded = false;
     const fallingSpeed = Math.abs(p.vy);
     if (this.resolveSurfaceCollision(previousX, previousY)) {
@@ -243,6 +257,7 @@ export class GameEngine {
       if (o.x > p.x + 160) break;
       if (o.x < p.x - 100) continue;
       this.collisionCheckCount++;
+      if (o.type === 'spike' && o.properties.hangGate === true) this.teach('hang', 'RELEASE  Hanging spikes ahead — stay on the ground and slide under.');
       if (o.type.endsWith('Portal') && this.hit(o)) {
         this.teachPortal(o);
         if (o.id !== this.lastPortalId) { this.portal(o); this.lastPortalId = o.id; }
