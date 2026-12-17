@@ -48,3 +48,26 @@
   .settings-actions { flex-direction: column-reverse; align-items: stretch; }
   .settings-actions .primary, .settings-actions .secondary { width: 100%; text-align: center; }
 }
+
+/* Run stats + share row on the clear card, and the first-run HOW TO PLAY card (Paul 2026-12-17). Jumpverse only. */
+.game-page .clear-runstats { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; margin: 12px 0 0; color: var(--muted); font: 10px monospace; letter-spacing: .1em; text-transform: uppercase; }
+.game-page .clear-runstats b { margin-left: 6px; color: #eef4ed; font: 700 13px monospace; letter-spacing: 0; }
+.game-page .clear-firsttry { display: inline-block; padding: 3px 9px; border: 1px solid var(--green); border-radius: 99px; color: var(--green); font: 700 9px monospace; letter-spacing: .14em; }
+.game-page .clear-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; margin: 12px 0 0; min-height: 34px; }
+.game-page .clear-share .secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 8px 13px; border: 1px solid #365052; border-radius: 99px; color: #c4d2ce; font-size: 10px; letter-spacing: .1em; transition: color .16s ease, border-color .16s ease; }
+.game-page .clear-share .secondary:hover { color: var(--green); border-color: var(--green); }
+.game-page .clear-copied { font: 10px monospace; letter-spacing: .1em; color: var(--muted); }
+.game-page .clear-copied.ok { color: var(--green); }
+.game-page .clear-copied:empty { display: none; }
+.settings-card.onboard-card { width: min(560px, 100%); }
+.onboard-steps { display: flex; flex-direction: column; gap: 9px; margin: 2px 0 0; }
+.onboard-step { display: flex; align-items: flex-start; gap: 12px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .02); }
+.onboard-num { flex: 0 0 auto; padding-top: 2px; font: 700 11px 'DM Mono', monospace; letter-spacing: .1em; color: var(--green); }
+.onboard-step b { display: block; font: 700 12px 'DM Mono', monospace; letter-spacing: .14em; color: #eef4ed; }
+.onboard-step p { margin: 4px 0 0; font: 12px/1.55 'Space Grotesk', system-ui, sans-serif; color: #a9b8b6; }
+.settings-action-group { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 480px) {
+  .settings-action-group { width: 100%; flex-direction: column; align-items: stretch; }
+  .game-page .clear-runstats { gap: 6px 12px; }
+  .onboard-step { padding: 10px; gap: 9px; }
+}

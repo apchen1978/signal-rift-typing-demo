@@ -120,6 +120,9 @@ export class GameEngine {
   toggleDebug() { this.debug = !this.debug; }
   togglePerformanceDebug() { this.performanceDebug = !this.performanceDebug; }
 
+  // Completed-run time for the clear card (active run time: pause and Settings do not count; respawn waits do).
+  get elapsedSeconds(): number { return this.elapsed; }
+
   start(mode: RunMode = this.runMode) {
     this.runMode = mode;
     this.paused = false;
