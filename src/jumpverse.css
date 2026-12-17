@@ -86,3 +86,14 @@
   .game-page .clear-runstats { gap: 6px 12px; }
   .onboard-step { padding: 10px; gap: 9px; }
 }
+
+
+/* 2026-12-18: a way home — portfolio tag in the Jumpverse topbar (shown on every view: home, levels, run, editor, guide). */
+.topbar .nav-back { display: inline-flex; align-items: center; gap: 4px; align-self: center; padding: 4px 9px; border: 1px solid #2c4148; border-radius: 999px; color: #c4d2ce; text-decoration: none; font: 500 10.5px 'DM Mono', monospace; letter-spacing: .06em; white-space: nowrap; transition: border-color .15s ease, color .15s ease; }
+.topbar .nav-back:hover { border-color: var(--green); color: var(--green); }
+.topbar .nav-back:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.topbar .nav-back .pb-short { display: none; }
+@media (max-width: 850px) {
+  .topbar .nav-back .pb-full { display: none; }
+  .topbar .nav-back .pb-short { display: inline; }
+}
