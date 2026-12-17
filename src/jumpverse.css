@@ -21,3 +21,30 @@
 .game-page .stuck-tip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; padding: 14px 18px; border: 1px solid rgba(110, 231, 216, .6); background: rgba(8, 16, 18, .92); color: #dffaf5; font: 12px monospace; letter-spacing: .06em; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
 .game-page .stuck-tip[hidden] { display: none; }
 .game-page .practice-toggle[aria-pressed="true"] { border-color: #6ee7d8; color: #6ee7d8; }
+
+/* Settings panel (Paul 2026-12-17) — replaces the old "Settings MVP" alert. Jumpverse only, scoped by its own classes. */
+.settings-overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(4, 8, 12, .78); backdrop-filter: blur(4px); }
+.settings-overlay[hidden] { display: none; }
+.settings-card { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 26px 26px 20px; border: 1px solid #2c4148; border-radius: 14px; background: linear-gradient(180deg, #0e1820, #0a1117); color: #eef4ed; box-shadow: 0 28px 80px -24px rgba(0, 0, 0, .8); text-align: left; animation: clearPop .3s cubic-bezier(.2, .9, .3, 1.25); }
+.settings-kicker { margin: 0 0 8px; font: 700 10px 'DM Mono', monospace; letter-spacing: .2em; color: var(--green); }
+.settings-title { margin: 0 0 16px; font: 600 clamp(24px, 5vw, 30px)/1.05 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.02em; color: #eef4ed; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--line); }
+.settings-row:last-of-type { border-bottom: 1px solid var(--line); }
+.settings-name { display: flex; flex-direction: column; gap: 3px; font: 700 12px 'DM Mono', monospace; letter-spacing: .14em; color: #eef4ed; }
+.settings-name small { font: 400 11px/1.45 'Space Grotesk', system-ui, sans-serif; letter-spacing: .01em; color: var(--muted); }
+.settings-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 68px; height: 38px; padding: 0; border: 1px solid #365052; border-radius: 999px; color: var(--muted); font: 700 11px 'DM Mono', monospace; letter-spacing: .12em; text-align: center; transition: color .16s ease, border-color .16s ease, background .16s ease; }
+.settings-toggle[aria-pressed="true"] { color: #0b1008; background: var(--green); border-color: var(--green); }
+.settings-toggle:hover { border-color: var(--green); color: var(--green); }
+.settings-toggle[aria-pressed="true"]:hover { color: #0b1008; }
+.settings-note { margin: 16px 0 0; font: 12px/1.6 'Space Grotesk', system-ui, sans-serif; color: #a9b8b6; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 20px; }
+.settings-actions .secondary { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; padding: 10px 14px; border: 1px solid #365052; border-radius: 3px; text-align: left; }
+.settings-actions .secondary:hover { border-color: var(--green); }
+.settings-actions .primary { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 132px; min-height: 44px; padding: 12px 22px; text-align: center; }
+.settings-hint { margin: 14px 0 0; font: 10px 'DM Mono', monospace; letter-spacing: .16em; color: var(--muted); text-align: center; }
+@media (max-width: 480px) {
+  .settings-card { padding: 22px 18px 16px; }
+  .settings-row { gap: 10px; }
+  .settings-actions { flex-direction: column-reverse; align-items: stretch; }
+  .settings-actions .primary, .settings-actions .secondary { width: 100%; text-align: center; }
+}

@@ -29,6 +29,10 @@ npm run dev
 
 桌面使用 Space、上方向鍵或滑鼠點擊；手機使用觸控 Canvas。持續按住會依模式產生不同動作。遊戲內可快速 Restart，Practice 可手動設定 checkpoint。
 
+- **要放手的位（2026-12-17）**：First Signal 有兩道懸空尖刺（hang gate）— 要放開、貼地滑過去；一直按住跳會撞到。飛行模式（Ship／Wave／UFO）也夾在軌道（天花板／地板）之內，按住向上飛不會再穿出關卡。
+- **Settings（右上）**：SOUND（跳躍、傳送門、checkpoint、過關提示音）與 MUSIC（原創 WebAudio loop：kick／hat／bass／pluck，跟每關 BPM 走）各自開關、存的 localStorage；RESET PROGRESS 需按兩次確認；遊戲中開 Settings 會暫停該局、關掉後續跑。
+- 聲音全部由 WebAudio 即時合成（`src/jumpverse-audio.ts`），沒有新增任何音檔；`?bot` 會把 engine 與 audio state 掛到 `window.__jumpverse`／`window.__jumpverseAudio`，方便自動化測試。
+
 ## English Typing Challenge
 
 英文打字挑戰已拆分為獨立入口 **WordForge**（`wordforge.html`，`src/wordforge-main.ts`）。正確字元顯示綠色，錯誤字元顯示紅色；可使用 Backspace 刪除後重打。完成後顯示準確率與調整後 WPM，計算方式為「原始 WPM × 準確率」。
@@ -46,7 +50,7 @@ Cube、Ship、Ball、UFO、Wave、Swing 已納入同一套 player state machine�
 
 ## 官方關卡
 
-目前有 11 個獨立命名、獨立難度標示的短版 playable prototypes，從 Chill 逐步展示飛行、重力、Wave、Mini、Dual 與混合模式，最後一關是 Apex 方向的短版展示。每關的 Best%、完成狀態與模式入口都在 Level Select。
+目前有 11 個獨立命名、獨立難度標示的短版 playable prototypes，從 Chill 逐步展示飛行、重力、Wave、Mini、Dual 與混合模式，最後一關是 Apex 方向的短版展示。每關的 Best%、完成狀態與模式入口都在 Level Select。First Signal 的節奏由單一地面障礙與兩道懸空尖刺（要放開滑過）組成，不再可以全程按住跳過關。
 
 ## Editor
 
@@ -54,8 +58,8 @@ Level Editor 直接編輯 `LevelData` JSON。可新增 Ground、Platform、Spike
 
 ## 專案架構
 
-`src/types.ts` 資料契約；`src/game.ts` loop、physics、collision、render 與 portals；`src/levels.ts` 官方關卡生成與物件；`src/editor.ts` 編輯器資料操作；`src/typing.ts` 英文打字狀態、輸入與評分；`src/storage.ts` localStorage；`src/main.ts` Jumpverse UI 與畫面路由；`src/gaming-world-main.ts` Gaming World hub 入口；`src/wordforge-main.ts` WordForge 入口；`src/styles.css` 原創介面系統。
+`src/types.ts` 資料契約；`src/game.ts` loop、physics、collision、render 與 portals；`src/levels.ts` 官方關卡生成與物件；`src/editor.ts` 編輯器資料操作；`src/typing.ts` 英文打字狀態、輸入與評分；`src/storage.ts` localStorage；`src/main.ts` Jumpverse UI 與畫面路由；`src/jumpverse-audio.ts` 音效、原創 128 BPM loop 與音效設定；`src/jumpverse.css` Jumpverse 專用樣式；`src/gaming-world-main.ts` Gaming World hub 入口；`src/wordforge-main.ts` WordForge 入口；`src/styles.css` 原創介面系統。
 
 ## 下一階段
 
-可加入節拍同步音軌、可視化編輯器拖曳／旋轉／縮放／顏色面板、真正的雙角色碰撞、完整關卡播放時間軸、更多障礙物 variant、WebAudio 音效資產、replay／ghost、可匯入匯出 JSON，以及更完整的手機手勢與無障礙設定。
+可加入更完整的音樂編排（多段 loop、過門、跟關卡段落變化）、可視化編輯器拖曳／旋轉／縮放／顏色面板、真正的雙角色碰撞、完整關卡播放時間軸、更多障礙物 variant、replay／ghost、可匯入匯出 JSON，以及更完整的手機手勢與無障礙設定。
