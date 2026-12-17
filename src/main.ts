@@ -5,7 +5,8 @@ import { LevelEditor } from './editor';
 import { makeLevels } from './levels';
 import { loadCustomLevels, loadProgress, saveCustomLevels, saveProgress } from './storage';
 import type { GameMode, LevelData, OrbType, RunMode, ObjectType } from './types';
-import { audioState, getSettings, saveSettings, sfx, startMusic, stopMusic } from './jumpverse-audio';
+import { audioState, getSettings, MUSIC_TRACKS, saveSettings, sfx, startMusic, stopMusic } from './jumpverse-audio';
+import type { JvMusicTrack } from './jumpverse-audio';
 
 const official = makeLevels(); let custom = loadCustomLevels(); let progress = loadProgress(); let selectedLevel = official[0]; let screen: 'home' | 'levels' | 'game' | 'editor' | 'guide' = 'home'; let runMode: RunMode = 'normal'; let engine: GameEngine | null = null; let editor: LevelEditor | null = null; const onboardingSeen = new Set<string>();
 // Auto-chain: after a NORMAL run completes, wait briefly (so the player sees
@@ -145,11 +146,17 @@ function renderSettings() {
   const overlay = settingsOverlay();
   if (!overlay) return;
   const s = getSettings();
+  const activeTrack = MUSIC_TRACKS.find(t => t.id === s.track) ?? MUSIC_TRACKS[0];
+  const musicDetail = s.track === 'signal'
+    ? `original WebAudio loop · ${selectedLevel.bpm} BPM for ${selectedLevel.name}`
+    : `${activeTrack.title} · ${activeTrack.zh} · shared from the Music Lounge`;
+  const trackButtons = MUSIC_TRACKS.map(t => `<button type="button" class="track-option" data-track="${t.id}" aria-pressed="${s.track === t.id}"><span class="track-option-title">${t.title}<em>${t.zh}</em><span class="track-option-tag">${t.id === 'signal' ? 'LOOP' : 'MUSIC LOUNGE'}</span></span><small>${t.note}</small></button>`).join('');
   overlay.innerHTML = `<div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <p class="settings-kicker">SYSTEM / LOCAL</p>
     <h2 class="settings-title" id="settings-title">SETTINGS</h2>
     <div class="settings-row"><span class="settings-name">SOUND<small>beeps on jump, portal, checkpoint, clear</small></span><button type="button" class="settings-toggle" data-setting="sound" aria-pressed="${s.sound}">${s.sound ? 'ON' : 'OFF'}</button></div>
-    <div class="settings-row"><span class="settings-name">MUSIC<small>original WebAudio loop · ${selectedLevel.bpm} BPM for ${selectedLevel.name}</small></span><button type="button" class="settings-toggle" data-setting="music" aria-pressed="${s.music}">${s.music ? 'ON' : 'OFF'}</button></div>
+    <div class="settings-row"><span class="settings-name">MUSIC<small>${musicDetail}</small></span><button type="button" class="settings-toggle" data-setting="music" aria-pressed="${s.music}">${s.music ? 'ON' : 'OFF'}</button></div>
+    <div class="settings-row track-row"><span class="settings-name">TRACK<small>pick the music for a run — the two recordings load from the Music Lounge only while a run is live</small></span><div class="track-pick" role="group" aria-label="Music track">${trackButtons}</div></div>
     <p class="settings-note">Practice mode and Noclip live with the level cards; the Orb Guide is in GUIDES (top navigation). Sound, music and progress stay on this device — no accounts, nothing uploaded.</p>
     <div class="settings-actions">
       <span class="settings-action-group">
@@ -161,7 +168,15 @@ function renderSettings() {
     <p class="settings-hint">ESC TO CLOSE</p>
   </div>`;
   overlay.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach(btn => { btn.onclick = () => handleSetting(btn.dataset.setting || ''); });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-track]').forEach(btn => { btn.onclick = () => chooseTrack(btn.dataset.track as JvMusicTrack); });
   overlay.onclick = event => { if (event.target === overlay) closeSettings(); };
+}
+function chooseTrack(id: JvMusicTrack) {
+  const current = getSettings();
+  if (current.track === id) return;
+  saveSettings({ ...current, track: id });
+  syncMusic();
+  renderSettings();
 }
 function handleSetting(key: string) {
   if (key === 'close') { closeSettings(); return; }

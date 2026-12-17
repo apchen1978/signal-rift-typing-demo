@@ -36,6 +36,21 @@
 .settings-toggle[aria-pressed="true"] { color: #0b1008; background: var(--green); border-color: var(--green); }
 .settings-toggle:hover { border-color: var(--green); color: var(--green); }
 .settings-toggle[aria-pressed="true"]:hover { color: #0b1008; }
+/* 2026-12-18: TRACK — pick the two shared Music Lounge recordings or the original WebAudio loop. */
+.settings-row.track-row { flex-direction: column; align-items: stretch; gap: 10px; }
+.track-pick { display: flex; flex-direction: column; gap: 7px; }
+.track-option { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; padding: 9px 11px; border: 1px solid #2c4148; border-radius: 7px; background: rgba(255, 255, 255, .02); color: #c4d2ce; text-align: left; cursor: pointer; font: inherit; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.track-option:hover { border-color: var(--green); }
+.track-option[aria-pressed="true"] { border-color: var(--green); background: rgba(198, 255, 74, .07); color: #eef4ed; }
+.track-option-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font: 700 12px 'DM Mono', monospace; letter-spacing: .1em; color: #eef4ed; }
+.track-option-title em { font: 400 11px 'Space Grotesk', system-ui, sans-serif; font-style: normal; letter-spacing: .02em; color: var(--muted); }
+.track-option-tag { margin-left: auto; font: 700 8px 'DM Mono', monospace; letter-spacing: .14em; color: var(--green); }
+.track-option small { font: 400 11px/1.45 'Space Grotesk', system-ui, sans-serif; letter-spacing: .01em; color: var(--muted); }
+.track-option[aria-pressed="true"] small { color: #a9b8b6; }
+@media (max-width: 480px) {
+  .track-option { padding: 9px 10px; }
+  .track-option-tag { display: none; }
+}
 .settings-note { margin: 16px 0 0; font: 12px/1.6 'Space Grotesk', system-ui, sans-serif; color: #a9b8b6; }
 .settings-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 20px; }
 .settings-actions .secondary { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; padding: 10px 14px; border: 1px solid #365052; border-radius: 3px; text-align: left; }
