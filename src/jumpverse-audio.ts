@@ -1,20 +1,62 @@
-// JumpVerse only (Paul 2026-12-17): device settings, the short signal beeps, and a small original WebAudio loop.
-// Everything is synthesised in the browser — no audio files are added, so the bundle stays ~48 KB and first paint
-// is untouched. Imported by main.ts (the Jumpverse entry) only; WordForge and the hub never load it.
+// JumpVerse only (Paul 2026-12-17; music tracks 2026-12-18): device settings, the short signal beeps, the original
+// WebAudio signal loop, and the two ROOMVERSE Music Lounge recordings — Late-Night Game (808 / electro) and
+// First Train After Rain (warm synth + nylon, the 61.5 s remix).
+//
+// No audio file is bundled into this repo: the effects and the signal loop are synthesised in the browser, and the two
+// recordings stream from paulstradecraft.com only while a run is live (lazy `new Audio()`, never at first paint).
+// If a recording cannot be fetched or played, the run falls back to the signal loop so the game is never silent.
+// Imported by main.ts (the Jumpverse entry) only; WordForge and the hub never load it.
+
+export type JvMusicTrack = 'late-night-game' | 'first-train' | 'signal';
+
+export interface JvTrackDef {
+  id: JvMusicTrack;
+  title: string;
+  zh: string;
+  note: string;
+  /** Music Lounge / MG recording URL (absolute; shared in place, no copy in this repo). */
+  url?: string;
+}
+
+export const MUSIC_TRACKS: JvTrackDef[] = [
+  {
+    id: 'late-night-game',
+    title: 'Late-Night Game',
+    zh: '夜戰',
+    note: '808 low end · electro · 41 s loop',
+    url: 'https://paulstradecraft.com/mg-mini-demo/assets/mg-late-night-game.mp3',
+  },
+  {
+    id: 'first-train',
+    title: 'First Train After Rain',
+    zh: '雨霽首班車',
+    note: 'warm synth + nylon · 61.5 s',
+    url: 'https://paulstradecraft.com/music-lounge/first-train.m4a?v=ec76cfb913',
+  },
+  { id: 'signal', title: 'Signal loop', zh: '原創訊號', note: 'original WebAudio · follows level BPM' },
+];
+
+export const DEFAULT_TRACK: JvMusicTrack = 'late-night-game';
+
+export function trackDef(id: JvMusicTrack): JvTrackDef {
+  return MUSIC_TRACKS.find(t => t.id === id) ?? MUSIC_TRACKS[0];
+}
 
 export interface JvSettings {
   sound: boolean;
   music: boolean;
+  track: JvMusicTrack;
 }
 
 const SETTINGS_KEY = 'signal-rift-settings-v1';
 
 function readSettings(): JvSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { sound?: unknown; music?: unknown };
-    return { sound: raw.sound !== false, music: raw.music !== false };
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { sound?: unknown; music?: unknown; track?: unknown };
+    const track = typeof raw.track === 'string' && MUSIC_TRACKS.some(t => t.id === raw.track) ? raw.track as JvMusicTrack : DEFAULT_TRACK;
+    return { sound: raw.sound !== false, music: raw.music !== false, track };
   } catch {
-    return { sound: true, music: true };
+    return { sound: true, music: true, track: DEFAULT_TRACK };
   }
 }
 
@@ -25,7 +67,8 @@ export function getSettings(): JvSettings {
 }
 
 export function saveSettings(next: JvSettings): JvSettings {
-  settings = { sound: next.sound !== false, music: next.music !== false };
+  const track = MUSIC_TRACKS.some(t => t.id === next.track) ? next.track : DEFAULT_TRACK;
+  settings = { sound: next.sound !== false, music: next.music !== false, track };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
@@ -80,7 +123,7 @@ export function sfx(freq = 440): void {
   }
 }
 
-// ---- The 128 BPM signal loop ---------------------------------------------------------------
+// ---- The original 128 BPM signal loop ------------------------------------------------------
 // A two-bar, 32-step pattern: soft kick on every beat, a closed hat on the off-beat eighths,
 // a triangle bass on the beats and a quiet pentatonic pluck. Levels hand in their own BPM
 // (128 + 5 per level), so the loop follows the same tempo the background pulse uses.
@@ -180,14 +223,13 @@ function scheduleStep(step: number, t: number) {
   if (note) pluck(c, t, note);
 }
 
-export function startMusic(bpm = 128): void {
-  if (!settings.sound || !settings.music) return;
+function startSynth(bpm: number): void {
   const c = audioContext();
   if (!c || !master) return;
   wake(c);
   if (musicTimer !== null) {
     if (Math.abs(musicBpm - bpm) < 0.01) return;
-    stopMusic();
+    stopSynth();
   }
   musicBpm = bpm;
   musicStep = 0;
@@ -212,7 +254,7 @@ export function startMusic(bpm = 128): void {
   }, 25);
 }
 
-export function stopMusic(): void {
+function stopSynth(): void {
   if (musicTimer !== null) {
     window.clearInterval(musicTimer);
     musicTimer = null;
@@ -239,7 +281,126 @@ export function stopMusic(): void {
   }
 }
 
-// Read by the ?bot test hook (and handy in the console) to confirm the loop really runs.
-export function audioState(): { running: boolean; bpm: number; ctx: string; sound: boolean; music: boolean } {
-  return { running: musicTimer !== null, bpm: musicBpm, ctx: ctx ? ctx.state : 'none', sound: settings.sound, music: settings.music };
+// ---- The two shared ROOMVERSE recordings ---------------------------------------------------
+// Streamed from paulstradecraft.com in place (same files the Music Lounge / MG player use): no copy in this repo and
+// no re-encode.  The element is created only when a run starts, loops while the run is live, and is released when the
+// run ends / the view changes / Settings pauses the run (stopMusic clears the source so the phone can idle).
+let song: HTMLAudioElement | null = null;
+let songId: JvMusicTrack | null = null;
+let songFallback = false;
+
+function stopSong(): void {
+  const a = song;
+  song = null;
+  songId = null;
+  if (!a) return;
+  try {
+    a.pause();
+    a.removeAttribute('src');
+    a.load();
+    a.remove();
+  } catch {
+    /* ignore */
+  }
+}
+
+function startSong(id: JvMusicTrack, bpm: number): void {
+  const def = trackDef(id);
+  if (!def.url) {
+    startSynth(bpm);
+    return;
+  }
+  stopSynth();
+  if (song && songId === id) {
+    if (!song.paused) return;
+    const again = song;
+    const retry = again.play();
+    if (retry && typeof retry.catch === 'function') {
+      retry.catch(() => {
+        if (song !== again) return;
+        songFallback = true;
+        stopSong();
+        startSynth(bpm);
+      });
+    }
+    return;
+  }
+  stopSong();
+  const a = document.createElement('audio');
+  a.preload = 'auto';
+  a.loop = true;
+  a.volume = 0.55;
+  a.src = def.url;
+  a.hidden = true;
+  a.setAttribute('data-jv-track', id);
+  a.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(a);
+  song = a;
+  songId = id;
+  const fallback = () => {
+    if (song !== a) return;
+    songFallback = true;
+    stopSong();
+    startSynth(bpm);
+  };
+  a.addEventListener('error', fallback);
+  // Safety net for browsers that do not honour `loop` on a media element.
+  a.addEventListener('ended', () => {
+    if (song !== a) return;
+    try {
+      a.currentTime = 0;
+      void a.play().catch(fallback);
+    } catch {
+      fallback();
+    }
+  });
+  const played = a.play();
+  if (played && typeof played.catch === 'function') {
+    played.catch(() => {
+      if (song === a) fallback();
+    });
+  }
+}
+
+/**
+ * Start the music for a live run.  With the default settings this plays the chosen Music Lounge recording and loops
+ * it; "signal" plays the original WebAudio loop at the level BPM.  If the recording cannot load or autoplay is
+ * blocked, the original loop takes over (recorded in audioState().fallback for QA).
+ */
+export function startMusic(bpm = 128): void {
+  if (!settings.sound || !settings.music) {
+    stopMusic();
+    return;
+  }
+  if (settings.track !== 'signal') songFallback = false;
+  if (settings.track === 'signal') {
+    stopSong();
+    startSynth(bpm);
+    return;
+  }
+  startSong(settings.track, bpm);
+}
+
+export function stopMusic(): void {
+  stopSynth();
+  stopSong();
+}
+
+// Read by the ?bot test hook (and handy in the console) to confirm what is really running.
+export function audioState(): {
+  running: boolean; bpm: number; ctx: string; sound: boolean; music: boolean;
+  track: JvMusicTrack | null; recording: boolean; fallback: boolean; position: number;
+} {
+  const playingSong = !!song && !song.paused;
+  return {
+    running: musicTimer !== null || playingSong,
+    bpm: musicTimer !== null ? musicBpm : 0,
+    ctx: ctx ? ctx.state : 'none',
+    sound: settings.sound,
+    music: settings.music,
+    track: playingSong ? songId : (musicTimer !== null ? 'signal' : null),
+    recording: playingSong,
+    fallback: songFallback,
+    position: song ? Number(song.currentTime.toFixed(2)) : 0,
+  };
 }
