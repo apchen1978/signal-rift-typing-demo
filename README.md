@@ -25,6 +25,8 @@ npm run dev
 
 開啟終端機顯示的本機 URL；正式建置使用 `npm run build`，預覽使用 `npm run preview`。
 
+- **回作品集**：Jumpverse 每一頁 topbar 都有一個「← 回 Paul's Tradecraft 作品集」標籤（手機顯示「← 作品集」），連到 `https://paulstradecraft.com/#garage-branch-light-tech`（作品集 Digital Garage 的輕科技玩具／Jumpverse 卡所在位置）。
+
 ## 操作方式
 
 桌面使用 Space、上方向鍵或滑鼠點擊；手機使用觸控 Canvas。持續按住會依模式產生不同動作。遊戲內可快速 Restart，Practice 可手動設定 checkpoint。
