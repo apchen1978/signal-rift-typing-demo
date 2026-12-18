@@ -97,3 +97,12 @@
   .topbar .nav-back .pb-full { display: none; }
   .topbar .nav-back .pb-short { display: inline; }
 }
+
+/* MG skin easter egg (2026-12-18) */
+.game-page .mg-unlock { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; padding: 10px 12px; border: 1px dashed rgba(255, 184, 77, .6); border-radius: 10px; background: rgba(255, 184, 77, .08); text-align: left; }
+.game-page .mg-unlock img { width: 56px; height: 56px; flex: none; object-fit: contain; animation: mgHop .9s ease-in-out infinite alternate; }
+.game-page .mg-unlock p { margin: 0; font: 12px/1.5 monospace; color: #f3e6cf; }
+.game-page .mg-unlock b { display: block; color: #ffb84d; letter-spacing: .12em; }
+.game-page .skin-toggle[aria-pressed="true"] { border-color: #ffb84d; color: #ffb84d; }
+@keyframes mgHop { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .game-page .mg-unlock img { animation: none; } }
