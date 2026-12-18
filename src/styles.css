@@ -128,3 +128,4 @@ a.topbar-link{color:var(--muted);text-decoration:none;font:500 11px 'DM Mono',mo
 .hub-meta{display:block;margin-top:6px;color:var(--muted);font:11px/1.5 monospace;letter-spacing:.03em}
 .hub-card{display:flex;flex-direction:column}
 .hub-cta{margin-top:auto}
+@media(max-width:600px){.typing-difficulty,.typing-time-limit,.typing-daily,.typing-sound{min-height:44px;padding:8px 12px;font-size:12px}.typing-restart,.typing-pause{min-height:48px;font-size:12px}a.brand,a.topbar-link{display:inline-flex;align-items:center;min-height:44px}a.topbar-link{font-size:12px}.typing-head-zh{font-size:12.5px}.typing-mission,.typing-mission b{font-size:11.5px}.typing-input-label,.typing-tip{font-size:12px}.typing-metrics,.typing-footer>span{font-size:11.5px}}
