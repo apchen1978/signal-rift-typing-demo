@@ -53,6 +53,18 @@ export class GameEngine {
   // Automatic checkpoints (2026-12-17): a fraction of the course between saves (0 = off).
   // Set by the page: harder levels in a normal run, and every practice run.
   autoCheckpointEvery = 0;
+  // Easter egg (2026-12-18): MG, the desk pet from the portfolio, can ride the cube once level 1 is cleared.
+  skin: 'classic' | 'mg' = 'classic';
+  private static mgImg: HTMLImageElement | null = null;
+  setSkin(skin: 'classic' | 'mg') {
+    this.skin = skin;
+    if (skin === 'mg' && !GameEngine.mgImg) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = 'https://paulstradecraft.com/mg-mini-demo/assets/idle/00.webp';
+      GameEngine.mgImg = img;
+    }
+  }
   private nextAutoCheckpoint = 0;
   private checkpointFlash = 0;
   private hasCheckpoint = false;
@@ -514,6 +526,19 @@ export class GameEngine {
     const c = this.ctx, half = size / 2;
     c.save(); c.translate(x + half, y + half); c.rotate(angle); c.globalAlpha = alpha;
     c.fillStyle = fill; c.strokeStyle = stroke; c.shadowColor = shadow; c.shadowBlur = blur;
+    const mg = GameEngine.mgImg;
+    if (mode === 'cube' && core && this.skin === 'mg' && mg && mg.complete && mg.naturalWidth) {
+      // MG skin: a cream tile with MG's face inside, a warm rim; falls back to the classic cube until the picture loads.
+      c.fillStyle = '#ffe6c4';
+      c.beginPath(); c.rect(-half, -half, size, size); c.fill();
+      c.save(); c.beginPath(); c.rect(-half, -half, size, size); c.clip();
+      c.shadowBlur = 0;
+      c.drawImage(mg, -half * 1.18, -half * 1.12, size * 1.18, size * 1.28);
+      c.restore();
+      c.shadowBlur = 0; c.lineWidth = 2; c.strokeStyle = '#ffb84d'; c.strokeRect(-half, -half, size, size);
+      c.restore();
+      return;
+    }
     if (mode === 'cube' && core) {
       // Cube: a solid tile with a light-to-dark face, a bright rim and a cut-corner core.
       const g = c.createLinearGradient(-half, -half, half, half);
